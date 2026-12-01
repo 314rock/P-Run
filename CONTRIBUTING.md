@@ -4,7 +4,7 @@ Use stable Rust 1.88 or later for native builds, Python 3 for the build scripts,
 
 ## Local checks
 
-From the repository root, run the native and browser checks below. The ignored model tests use a real Compact `.prk` or `.st3` file.
+From the repository root, run the native and browser checks below. The ignored model tests use a real Compact PRK file.
 
 ```sh
 cargo test --locked --release
@@ -29,7 +29,7 @@ node --test scripts/test-wasm-kernels.mjs
 node --test scripts/test-wasm-pcm.mjs
 ```
 
-The PCM test uses `web/assets/supertonic-3-compact.prk` or `PRUN_PCM_MODEL` (accepting either the pinned `.prk` or legacy `.st3` Compact model). The fixture pins the golden SIMD128 Float32 PCM by SHA-256 across Float, W4A8 Asym, and W4A8 Sym on one, two, and four active threads. Relaxed SIMD is compared to the verified SIMD128 PCM using per-mode peak absolute error and relative RMS limits. A same-length corrupted sample is checked to ensure both assertions reject it. Review intentional PCM changes before updating the fixture. [PCM fixture and limits](scripts/fixtures/wasm-pcm.json)
+The PCM test uses `web/assets/supertonic-3-compact.prk` or `PRUN_PCM_MODEL`. The fixture pins the golden SIMD128 Float32 PCM by SHA-256 across Float, W4A8 Asym, and W4A8 Sym on one, two, and four active threads. Relaxed SIMD is compared to the verified SIMD128 PCM using per-mode peak absolute error and relative RMS limits. A same-length corrupted sample is checked to ensure both assertions reject it. Review intentional PCM changes before updating the fixture. [PCM fixture and limits](scripts/fixtures/wasm-pcm.json)
 
 GitHub CI also checks scalar WASM, ARM64 C API, and all three Cargo feature variants. [CI](.github/workflows/ci.yml) · [Pages checks](.github/workflows/pages.yml)
 

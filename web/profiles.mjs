@@ -16,7 +16,7 @@ export const PROFILES = Object.freeze({
     small: defineProfile(
         "small",
         "supertonic-3",
-        "Small",
+        "Supertonic 3 Small",
         "supertonic-3-small.prk",
         74_139_520,
         "9930f1d2c7b080baa5271fbda285995fb7366b2cf7768f8bbb285cbdcb4e42ee",
@@ -26,7 +26,7 @@ export const PROFILES = Object.freeze({
     compact: defineProfile(
         "compact",
         "supertonic-3",
-        "Compact",
+        "Supertonic 3 Compact",
         "supertonic-3-compact.prk",
         81_901_696,
         "e2df8ba64eda4785d1c5e952183424fea23a1f95cc08f61207107f681a576c69",
@@ -36,7 +36,7 @@ export const PROFILES = Object.freeze({
     balanced: defineProfile(
         "balanced",
         "supertonic-3",
-        "Balanced",
+        "Supertonic 3 Balanced",
         "supertonic-3-balanced.prk",
         104_579_200,
         "913bc85ed788993e949b45a0065369c527726c9fa8f93cc80d28543be90b0f93",
@@ -46,7 +46,7 @@ export const PROFILES = Object.freeze({
     int8: defineProfile(
         "int8",
         "supertonic-3",
-        "INT8",
+        "Supertonic 3 INT8",
         "supertonic-3-int8.prk",
         133_939_328,
         "8307b76041f06b692739fb8169f408e4cedba19a493dd2d06952d7cecad39ccc",
@@ -56,7 +56,7 @@ export const PROFILES = Object.freeze({
     fp32: defineProfile(
         "fp32",
         "supertonic-3",
-        "FP32",
+        "Supertonic 3 FP32",
         "supertonic-3-fp32.prk",
         397_594_624,
         "b4b29bcd4c574177e1e07167adc5ea9d4e5e8ae2064b73fef8677ea22be1ab6b",

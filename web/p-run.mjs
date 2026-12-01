@@ -304,7 +304,7 @@ export class PRun {
         if (!(source instanceof Blob)) {
             const info = typeof source === "string" || source instanceof URL ? { url: source } : source;
             if (!(typeof info?.url === "string" || info?.url instanceof URL)) {
-                throw new TypeError("Choose a model file or a PRK/ST3 URL.");
+                throw new TypeError("Choose a model file or a PRK URL.");
             }
             const resolvedUrl = new URL(info.url, globalThis.location?.href ?? import.meta.url).href;
             source = {

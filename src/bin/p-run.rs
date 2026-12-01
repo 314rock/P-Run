@@ -21,8 +21,8 @@ fn format_hex(bytes: &[u8]) -> String {
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let help = "\
-p-run <model.prk|model.st3> --info
-p-run <model.prk|model.st3> <lang> <voice> <output.wav> <text> [--steps N] [--speed X] [--seed N] [--threads N] [--backend float|integer|integer-sym] [--trace DIR]";
+p-run <model.prk> --info
+p-run <model.prk> <lang> <voice> <output.wav> <text> [--steps N] [--speed X] [--seed N] [--threads N] [--backend float|integer|integer-sym] [--trace DIR]";
     let Some(path) = args.next() else {
         println!("{help}");
         return Ok(());
@@ -49,7 +49,7 @@ p-run <model.prk|model.st3> <lang> <voice> <output.wav> <text> [--steps N] [--sp
                 author.len()
             );
         } else {
-            println!("author:       (none — legacy ST3)");
+            println!("author:       (none)");
         }
         println!("voices ({}):  {}", voices.len(), voices.join(", "));
         println!("load:         {:.0} ms", load.as_secs_f64() * 1000.0);

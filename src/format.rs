@@ -20,7 +20,7 @@ impl Kind {
 }
 
 #[cfg(feature = "supertonic")]
-mod st3 {
+mod supertonic {
 use super::Kind;
 use crate::{Error, Result};
 use std::ops::Range;
@@ -88,7 +88,7 @@ pub(crate) enum Op {
 }
 
 impl Op {
-    // Serialized order shared with scripts/export_st3.py for ST3 version 1.
+    // Serialized order shared with scripts/export_supertonic.py for PRK v1.
     const TABLE: [Self; 40] = {
         use Op::*;
         [
@@ -457,7 +457,7 @@ impl<'a> Reader<'a> {
 
     fn invalid(&self) -> impl FnOnce() -> Error + use<> {
         let pos = self.pos;
-        move || Error::new(format!("invalid or truncated ST3 at byte {pos}"))
+        move || Error::new(format!("invalid or truncated Supertonic 3 graph data at byte {pos}"))
     }
 
     fn u8(&mut self) -> Result<u8> {
@@ -498,39 +498,6 @@ impl<'a> Reader<'a> {
         (0..n).map(|_| read(self)).collect()
     }
 
-    fn blob(&mut self) -> Result<Blob> {
-        let kind = match self.u8()? {
-            0 => Kind::F32,
-            1 => Kind::I64,
-            2 => Kind::F16,
-            3 => Kind::Q4,
-            4 => Kind::Q8,
-            _ => return Err(self.invalid()()),
-        };
-        let rank = self.u8()? as usize;
-        let shape = (0..rank)
-            .map(|_| self.usize())
-            .collect::<Result<Vec<_>>>()?;
-        let n = elements(&shape)?;
-        let bytes = self.usize()?;
-        let expected = match kind {
-            Kind::Q4 | Kind::Q8 if rank >= 2 => shape[0] * kind.row_bytes(elements(&shape[1..])?),
-            Kind::Q4 | Kind::Q8 => return Err(self.invalid()()),
-            _ => kind.row_bytes(n),
-        };
-        if bytes != expected {
-            return Err(self.invalid()());
-        }
-        self.take((64 - self.pos % 64) % 64)?;
-        let start = self.pos;
-        self.take(bytes)?;
-        Ok(Blob {
-            kind,
-            shape,
-            range: start..self.pos,
-        })
-    }
-
     fn node(&mut self) -> Result<Node> {
         let op = *Op::TABLE
             .get(usize::from(self.u8()?))
@@ -566,7 +533,7 @@ impl<'a> Reader<'a> {
             .map(|(name, _)| name.as_str())
             .ne(expected_inputs.iter().copied())
         {
-            return Err(Error::new("ST3 graph inputs do not match Supertonic 3"));
+            return Err(Error::new("unexpected Supertonic 3 graph inputs"));
         }
         let bindings = self.list(20_000, |reader| Ok((reader.usize()?, reader.usize()?)))?;
         let nodes = self.list(20_000, Self::node)?;
@@ -575,9 +542,9 @@ impl<'a> Reader<'a> {
         let mut define = |slot: usize| {
             let item = defined
                 .get_mut(slot)
-                .ok_or_else(|| Error::new("invalid ST3 slot"))?;
+                .ok_or_else(|| Error::new("invalid Supertonic 3 graph slot"))?;
             if std::mem::replace(item, true) {
-                return Err(Error::new("redefined ST3 slot"));
+                return Err(Error::new("redefined Supertonic 3 graph slot"));
             }
             Ok(())
         };
@@ -628,33 +595,6 @@ impl<'a> Reader<'a> {
 }
 
 impl Package {
-    pub(crate) fn read(bytes: Vec<u8>) -> Result<Self> {
-        let (blobs, graphs, voices, unicode, sample_rate, hop, channels) = {
-            let mut r = Reader {
-                bytes: &bytes,
-                pos: 0,
-            };
-            if r.take(8)? != b"TINYST3\0" || r.u32()? != 1 {
-                return Err(Error::new("unsupported ST3 header or version"));
-            }
-            let blobs = r.list(20_000, Reader::blob)?;
-            let (graphs, voices, unicode, sample_rate, hop, channels) =
-                Self::parse_tail(&mut r, &blobs, &bytes)?;
-            (blobs, graphs, voices, unicode, sample_rate, hop, channels)
-        };
-        Ok(Self {
-            bytes,
-            blobs,
-            graphs,
-            voices,
-            unicode,
-            sample_rate,
-            hop,
-            channels,
-            author: None,
-        })
-    }
-
     /// Zero-copy load of a Supertonic 3 model packaged in a PRK v1 container (`ARCH_SUPERTONIC_V3`).
     pub(crate) fn from_prk(prk: crate::prk::PrkPackage) -> Result<Self> {
         if prk.arch_id != crate::prk::ARCH_SUPERTONIC_V3 {
@@ -664,9 +604,9 @@ impl Package {
             )));
         }
         let graphs_range = prk
-            .st3_graphs_range
+            .supertonic_graphs_range
             .clone()
-            .ok_or_else(|| Error::new("PRK Supertonic 3 package missing ST3_GRAPHS section"))?;
+            .ok_or_else(|| Error::new("PRK Supertonic 3 package missing SUPERTONIC_GRAPHS section"))?;
         let mut blobs = Vec::with_capacity(prk.tensors.len());
         for t in &prk.tensors {
             let n = elements(&t.shape)?;
@@ -798,4 +738,4 @@ impl Package {
 }
 
 #[cfg(feature = "supertonic")]
-pub(crate) use st3::*;
+pub(crate) use supertonic::*;

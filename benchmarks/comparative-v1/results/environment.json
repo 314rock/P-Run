@@ -46,7 +46,7 @@
   "python": "3.13.13 (main, Apr 14 2026, 14:30:19) [MSC v.1944 64 bit (AMD64)]",
   "numpy": "2.5.5",
   "onnxruntime": "1.32.0",
-  "tinytts_commit": "8bac4b296cea32ac18b621103f3fba3cb903fe7a",
+  "engine_commit": "8bac4b296cea32ac18b621103f3fba3cb903fe7a",
   "native_exe_sha256": "4c8b7d2ac5173c467104a9614fc794299e38dd1183318c83374961122a05dfad",
   "power_plan": "Power Scheme GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (Збалансований)",
   "providers": [
@@ -54,6 +54,6 @@
   ],
   "ort_execution": "sequential, inter_op=1, ORT_ENABLE_ALL",
   "benchmark_group": "release",
-  "tinytts_tag": "v0.3.0-alpha",
+  "engine_tag": "v0.3.0-alpha",
   "download_conditions": "Model and runtime files were staged locally before timing. The benchmark started no background downloads."
 }

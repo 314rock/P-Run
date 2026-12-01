@@ -1,6 +1,6 @@
-# PRK v1 Unification & Hugging Face Migration Guide
+# PRK models
 
-This document describes the unified PRK v1 model format, build variants, and published model revisions.
+This document describes the PRK v1 model format, build variants, and published model revisions.
 
 ## 1. Binary Format (`PRK\0` v1.0)
 
@@ -9,7 +9,6 @@ This document describes the unified PRK v1 model format, build variants, and pub
   - `ARCH_HOLOS_V1 = 1` (`"holos-v1"`, 24 kHz, 27 voices, built-in `ipa-uk` G2P)
   - `ARCH_SUPERTONIC_V3 = 2` (`"supertonic-3"`, 44.1 kHz, 10 voices, 31 languages)
 - **Author metadata (`SEC_AUTHOR = 8`)**: exact 7 ASCII bytes `314rock` (`33 31 34 72 6F 63 6B`) — no NUL terminator, no extra characters, exact lowercase, completely separate from tensor data (`SEC_TENSOR_DATA = 5`).
-- **Backwards compatibility**: legacy `.st3` (`TINYST3\0`) remains readable directly by `p_run::Model::load` / `Model::from_bytes`, CLI, C API, and WASM SDK.
 - **Upstream licenses & provenance**: preserved verbatim in `SEC_MODEL_CONFIG`, `LICENSE`, and `NOTICE` (`bigscience-openrail-m` / Copyright (c) 2026 Supertone Inc. for Supertonic 3; `MIT` / `patriotyk/HolosTTS` for HolosTTS).
 
 ## 2. Cargo Build Variants
@@ -22,11 +21,10 @@ One codebase, zero duplicated kernels:
 | **Supertonic-only** | `cargo build --release --no-default-features --features supertonic` | `python scripts/build-web.py --variant supertonic` |
 | **Holos-only** | `cargo build --release --no-default-features --features holos` | `python scripts/build-web.py --variant holos` |
 
-## 3. Unified File Naming & Checksums
+## 3. Profiles and checksums
 
 ### `314rock/supertonic-3-prk`
 
-Converted losslessly from the existing `.st3` profiles with **zero re-quantization** and bit-exact tensor payload & PCM parity:
 
 | Profile | Filename | Size (bytes) | Size (MiB) | W4A8 | SHA-256 |
 | --- | --- | ---: | ---: | --- | --- |
@@ -57,5 +55,3 @@ Six listening-verified Ukrainian HolosTTS profiles (All-Q4 excluded):
 | [HolosTTS PRK](https://huggingface.co/314rock/holostts-prk/tree/3b553a1d6e5661bd0ff96d9569c246a19f427d87) | `3b553a1d6e5661bd0ff96d9569c246a19f427d87` |
 
 The SDK pins these revisions. The Pages workflow verifies the downloaded sizes and SHA-256 digests and derives the site catalogue from the same SDK profiles. When publishing a future model revision, update the affected URLs and digests in the SDK, service worker, and documentation together. [SDK profiles](../web/profiles.mjs) · [Service worker](../web/sw.js)
-
-Legacy Supertonic 3 weights remain available for tinyTTS releases and ST3 compatibility checks. [Legacy ST3 revision](https://huggingface.co/Iam314rock/supertonic-3-st3/tree/8dd77ff5e6f4b57282f76c676cd70379b08f2fd5)

@@ -268,7 +268,7 @@ export function buildProbeModuleBytes({ relaxedSimd = false, shared = false } = 
         0x0b,       // end $int
     );
 
-    // Float FMA portion (~25-30% of tile work, matching ST3 W4A8+Float balance)
+    // Float FMA portion (~25-30% of tile work, matching Supertonic 3 W4A8 and Float workloads)
     runTileBody.push(
         ...localGet(5), ...f32x4CvtI32S, ...localSet(13),
         ...localGet(6), ...f32x4CvtI32S, ...localSet(14),

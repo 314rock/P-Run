@@ -40,7 +40,7 @@ typedef struct {
     uint32_t is_last;
 } p_run_stream_chunk;
 
-/* Copies a complete PRK (.prk) or legacy ST3 (.st3) model file and returns NULL on failure. */
+/* Copies a complete PRK (.prk) model file and returns NULL on failure. */
 p_run_model *p_run_init(const uint8_t *bytes, size_t len);
 
 /* Allocate a transfer buffer. Release it or pass ownership to p_run_init_owned. */
@@ -68,7 +68,7 @@ size_t p_run_model_voice_name(const p_run_model *model, uint32_t index,
    into buf (up to cap bytes) and returns byte length excluding NUL (0 if model is NULL). */
 size_t p_run_model_architecture(const p_run_model *model, char *buf, size_t cap);
 /* Copies raw PRK author metadata bytes into buf (up to cap bytes, NO NUL terminator)
-   and returns the total byte length (7 for "314rock", or 0 for legacy ST3 / NULL). */
+   and returns the total byte length (7 for "314rock", or 0 if absent / NULL). */
 size_t p_run_model_author(const p_run_model *model, uint8_t *buf, size_t cap);
 
 /* A session retains its own reference to the model weights. Calls on one session

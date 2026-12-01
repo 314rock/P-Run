@@ -2,7 +2,6 @@
 /target/
 /web/assets/
 __pycache__/
-*.st3
 *.prk
 *.onnx
 *.wasm

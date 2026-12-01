@@ -1,6 +1,6 @@
 # Runtime architecture
 
-P-Run evaluates neural TTS architectures with a zero-dependency Rust runtime supporting both **Supertonic 3** (4 exported ONNX graphs, 44.1 kHz) and **HolosTTS** (built-in `ipa-uk` G2P, transformer encoder/prosody, ISTFTNet generator, 24 kHz) from the unified **PRK v1 (`.prk`)** container (with full legacy `.st3` read support). [PRK v1, ST3, and quantization](quantization.md)
+P-Run evaluates neural TTS architectures with a zero-dependency Rust runtime supporting both **Supertonic 3** (4 exported ONNX graphs, 44.1 kHz) and **HolosTTS** (built-in `ipa-uk` G2P, transformer encoder/prosody, ISTFTNet generator, 24 kHz) from the unified **PRK v1 (`.prk`)** container. [PRK v1 and quantization](quantization.md)
 
 1. Text is cleaned and normalized with the model's Unicode tables, tagged with the selected language, and converted to token IDs. The duration predictor estimates audio length. The core applies a few fixed text substitutions. Applications can expand numbers, dates, and abbreviations before synthesis.
 2. The text encoder produces conditioning. The vector estimator denoises a seeded latent using the configured number of steps and the model's existing schedule.

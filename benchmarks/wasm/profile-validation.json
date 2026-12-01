@@ -2,7 +2,7 @@
   "checks": [
     {
       "flavor": "simd128",
-      "model": "small.st3",
+      "model": "small",
       "backend": 2,
       "exact": true,
       "maxAbs": 0,
@@ -14,7 +14,7 @@
     },
     {
       "flavor": "simd128",
-      "model": "compact.st3",
+      "model": "compact",
       "backend": 2,
       "exact": true,
       "maxAbs": 0,
@@ -26,7 +26,7 @@
     },
     {
       "flavor": "simd128",
-      "model": "balanced.st3",
+      "model": "balanced",
       "backend": 2,
       "exact": false,
       "maxAbs": 0.00000374,
@@ -38,7 +38,7 @@
     },
     {
       "flavor": "simd128",
-      "model": "int8.st3",
+      "model": "int8",
       "backend": 0,
       "exact": false,
       "maxAbs": 0.000009604,
@@ -50,7 +50,7 @@
     },
     {
       "flavor": "simd128",
-      "model": "fp32.st3",
+      "model": "fp32",
       "backend": 0,
       "exact": false,
       "maxAbs": 0.0000345,
@@ -62,7 +62,7 @@
     },
     {
       "flavor": "relaxed",
-      "model": "small.st3",
+      "model": "small",
       "backend": 2,
       "exact": true,
       "maxAbs": 0,
@@ -74,7 +74,7 @@
     },
     {
       "flavor": "relaxed",
-      "model": "compact.st3",
+      "model": "compact",
       "backend": 2,
       "exact": true,
       "maxAbs": 0,
@@ -86,7 +86,7 @@
     },
     {
       "flavor": "relaxed",
-      "model": "balanced.st3",
+      "model": "balanced",
       "backend": 2,
       "exact": false,
       "maxAbs": 0.000004679,
@@ -98,7 +98,7 @@
     },
     {
       "flavor": "relaxed",
-      "model": "int8.st3",
+      "model": "int8",
       "backend": 0,
       "exact": false,
       "maxAbs": 0.000008494,
@@ -110,7 +110,7 @@
     },
     {
       "flavor": "relaxed",
-      "model": "fp32.st3",
+      "model": "fp32",
       "backend": 0,
       "exact": false,
       "maxAbs": 0.00006427,

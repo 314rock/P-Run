@@ -1,7 +1,7 @@
 //! Universal PRK v1 (.prk, Pi + Rock) binary model container reader.
 //!
 //! Self-describing, 64-byte-aligned, zero-copy weight container designed to
-//! support multiple neural TTS architectures cleanly alongside legacy ST3.
+//! support multiple neural TTS architectures.
 
 use crate::format::Kind;
 use crate::{Error, Result};
@@ -23,7 +23,7 @@ const SEC_VOICES: u32 = 3;
 const SEC_TENSOR_DIR: u32 = 4;
 const SEC_TENSOR_DATA: u32 = 5;
 const SEC_QUANT_META: u32 = 6;
-const SEC_ST3_GRAPHS: u32 = 7;
+const SEC_SUPERTONIC_GRAPHS: u32 = 7;
 const SEC_AUTHOR: u32 = 8;
 
 #[allow(dead_code)]
@@ -59,17 +59,13 @@ pub(crate) struct PrkPackage {
     pub(crate) vocab: Vec<String>,
     pub(crate) voices: Vec<PrkVoice>,
     pub(crate) voice_dim: usize,
-    pub(crate) st3_graphs_range: Option<Range<usize>>,
+    pub(crate) supertonic_graphs_range: Option<Range<usize>>,
     pub(crate) tensors: Vec<PrkTensor>,
     tensor_index: HashMap<String, usize>,
     pub(crate) bytes: Vec<u8>,
 }
 
 impl PrkPackage {
-    pub(crate) fn is_prk(bytes: &[u8]) -> bool {
-        bytes.len() >= 4 && &bytes[..4] == PRK_MAGIC
-    }
-
     pub(crate) fn peek_arch(bytes: &[u8]) -> Result<u32> {
         let mut r = Reader::new(bytes);
         if r.bytes(4)? != PRK_MAGIC {
@@ -143,7 +139,7 @@ impl PrkPackage {
         };
 
         let author = sections.get(&SEC_AUTHOR).map(|range| bytes[range.clone()].to_vec());
-        let st3_graphs_range = sections.get(&SEC_ST3_GRAPHS).cloned();
+        let supertonic_graphs_range = sections.get(&SEC_SUPERTONIC_GRAPHS).cloned();
 
         let (tokenizer_mode, vocab) = if let Some(range) = sections.get(&SEC_TOKENIZER) {
             let mut tr = Reader::new(&bytes[range.clone()]);
@@ -282,7 +278,7 @@ impl PrkPackage {
             vocab,
             voices,
             voice_dim,
-            st3_graphs_range,
+            supertonic_graphs_range,
             tensors,
             tensor_index,
             bytes,
@@ -460,12 +456,12 @@ mod tests {
         tdir.extend_from_slice(&0u64.to_le_bytes()); // data_offset = 0
         tdir.extend_from_slice(&4u64.to_le_bytes()); // data_len = 4
         let tdata = 1.5_f32.to_le_bytes().to_vec();
-        let st3_graphs = vec![0u8; 8];
+        let supertonic_graphs = vec![0u8; 8];
         let sections: Vec<(u32, &[u8])> = vec![
             (SEC_MODEL_CONFIG, cfg),
             (SEC_TENSOR_DIR, &tdir),
             (SEC_TENSOR_DATA, &tdata),
-            (SEC_ST3_GRAPHS, &st3_graphs),
+            (SEC_SUPERTONIC_GRAPHS, &supertonic_graphs),
             (SEC_AUTHOR, PRK_AUTHOR),
         ];
 
@@ -497,7 +493,6 @@ mod tests {
             buf[p + 16..p + 24].copy_from_slice(&len.to_le_bytes());
         }
 
-        assert!(PrkPackage::is_prk(&buf));
         assert_eq!(PrkPackage::peek_arch(&buf).unwrap(), ARCH_SUPERTONIC_V3);
         let pkg = PrkPackage::read(buf).unwrap();
         assert_eq!(pkg.arch_id, ARCH_SUPERTONIC_V3);

@@ -18,7 +18,7 @@ if (!isMainThread) {
     globalThis.fetch = async (url, { signal } = {}) => {
         signal?.throwIfAborted();
         const path = new URL(url);
-        if (path.pathname.endsWith(".st3") || path.pathname.endsWith(".prk")) {
+        if (path.pathname.endsWith(".prk")) {
             const model = await openAsBlob(path);
             return new Response(model.stream(), { headers: { "Content-Length": String(model.size) } });
         }
@@ -92,8 +92,7 @@ if (isMainThread) {
         const hash = createHash("sha256");
         for await (const chunk of createReadStream(model)) hash.update(chunk);
         const actualSha = hash.digest("hex");
-        const allowed = [fixture.modelSha256, fixture.modelPrkSha256].filter(Boolean);
-        assert(allowed.includes(actualSha), `Use the pinned Compact PCM fixture model (got ${actualSha})`);
+        assert.equal(actualSha, fixture.modelSha256, `Use the pinned Compact PCM fixture model (got ${actualSha})`);
 
         globalThis.Worker = BrowserWorker;
         globalThis.crossOriginIsolated = true;

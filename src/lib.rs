@@ -1,5 +1,5 @@
 //! P-Run — lightweight, dependency-free neural inference in Rust and WebAssembly.
-//! Ships with PRK v1 (and legacy ST3) runtimes for Supertonic 3 and HolosTTS.
+//! Ships with PRK v1 runtimes for Supertonic 3 and HolosTTS.
 
 #![cfg_attr(
     all(target_arch = "wasm32", target_feature = "atomics"),
@@ -91,7 +91,7 @@ enum ModelInner {
     Holos(Arc<holos::HolosModel>),
 }
 
-/// A loaded TTS model in PRK v1 (`.prk`) or legacy ST3 (`.st3`) format.
+/// A loaded TTS model in PRK v1 (`.prk`) format.
 pub struct Model {
     inner: ModelInner,
 }
@@ -163,7 +163,7 @@ struct HolosStreamState {
     piece_pause_ms: u32,
 }
 
-/// Computation used by a synthesis session. All modes use the same ST3 weights.
+/// Computation used by a synthesis session. All modes use the same PRK weights.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Backend {
     #[default]
@@ -183,51 +183,37 @@ impl Model {
     }
 
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Self> {
-        if prk::PrkPackage::is_prk(&bytes) {
-            match prk::PrkPackage::peek_arch(&bytes)? {
-                prk::ARCH_HOLOS_V1 => {
-                    #[cfg(feature = "holos")]
-                    {
-                        let pkg = prk::PrkPackage::read(bytes)?;
-                        let holos = holos::HolosModel::from_prk(pkg)?;
-                        return Ok(Self {
-                            inner: ModelInner::Holos(Arc::new(holos)),
-                        });
-                    }
-                    #[cfg(not(feature = "holos"))]
-                    return Err(Error::new(
-                        "HolosTTS PRK model requires a build with the 'holos' Cargo feature enabled",
-                    ));
+        match prk::PrkPackage::peek_arch(&bytes)? {
+            prk::ARCH_HOLOS_V1 => {
+                #[cfg(feature = "holos")]
+                {
+                    let pkg = prk::PrkPackage::read(bytes)?;
+                    let holos = holos::HolosModel::from_prk(pkg)?;
+                    Ok(Self {
+                        inner: ModelInner::Holos(Arc::new(holos)),
+                    })
                 }
-                prk::ARCH_SUPERTONIC_V3 => {
-                    #[cfg(feature = "supertonic")]
-                    {
-                        let pkg = prk::PrkPackage::read(bytes)?;
-                        let st3 = Package::from_prk(pkg)?;
-                        return Ok(Self {
-                            inner: ModelInner::Supertonic(Arc::new(st3)),
-                        });
-                    }
-                    #[cfg(not(feature = "supertonic"))]
-                    return Err(Error::new(
-                        "Supertonic 3 PRK model requires a build with the 'supertonic' Cargo feature enabled",
-                    ));
-                }
-                other => {
-                    return Err(Error::new(format!("unsupported PRK arch_id {other}")));
-                }
+                #[cfg(not(feature = "holos"))]
+                Err(Error::new(
+                    "HolosTTS PRK model requires a build with the 'holos' Cargo feature enabled",
+                ))
             }
+            prk::ARCH_SUPERTONIC_V3 => {
+                #[cfg(feature = "supertonic")]
+                {
+                    let pkg = prk::PrkPackage::read(bytes)?;
+                    let supertonic = Package::from_prk(pkg)?;
+                    Ok(Self {
+                        inner: ModelInner::Supertonic(Arc::new(supertonic)),
+                    })
+                }
+                #[cfg(not(feature = "supertonic"))]
+                Err(Error::new(
+                    "Supertonic 3 PRK model requires a build with the 'supertonic' Cargo feature enabled",
+                ))
+            }
+            other => Err(Error::new(format!("unsupported PRK arch_id {other}"))),
         }
-        #[cfg(feature = "supertonic")]
-        {
-            Ok(Self {
-                inner: ModelInner::Supertonic(Arc::new(Package::read(bytes)?)),
-            })
-        }
-        #[cfg(not(feature = "supertonic"))]
-        Err(Error::new(
-            "legacy ST3 model requires a build with the 'supertonic' Cargo feature enabled",
-        ))
     }
 
     /// Model architecture identifier (`"supertonic-3"` or `"holos-v1"`).
@@ -240,7 +226,7 @@ impl Model {
         }
     }
 
-    /// Raw author metadata bytes from the PRK container (e.g. `b"314rock"`), or `None` for legacy ST3.
+    /// Raw author metadata bytes from the PRK container (e.g. `b"314rock"`), if present.
     pub fn author(&self) -> Option<&[u8]> {
         match &self.inner {
             #[cfg(feature = "supertonic")]
@@ -1268,15 +1254,23 @@ impl Noise {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn model_rejects_non_prk_header() {
+    let retired_header = vec![84, 73, 78, 89, 83, 84, 51, 0, 1, 0, 0, 0];
+    let error = Model::from_bytes(retired_header).err().unwrap();
+    assert_eq!(error.to_string(), "expected PRK container header");
+}
+
 #[cfg(all(test, feature = "supertonic"))]
 mod graph_tests {
     use super::*;
 
     #[test]
-    #[ignore = "requires a Compact PRK/ST3 model via PRUN_TEST_MODEL"]
+    #[ignore = "requires a Compact PRK model via PRUN_TEST_MODEL"]
     fn graph_intermediate_tensors_remain_finite_and_bounded_across_steps() {
-        let path = std::env::var_os("PRUN_TEST_MODEL").expect("set PRUN_TEST_MODEL to supertonic-3-compact.prk or compact.st3");
-        let model = Model::load(Path::new(&path)).expect("load compact.st3");
+        let path = std::env::var_os("PRUN_TEST_MODEL").expect("set PRUN_TEST_MODEL to supertonic-3-compact.prk");
+        let model = Model::load(Path::new(&path)).expect("load Supertonic 3 Compact");
         let opts = Options {
             steps: 8,
             speed: 1.05,
@@ -1345,10 +1339,10 @@ mod graph_tests {
     }
 
     #[test]
-    #[ignore = "requires a Compact PRK/ST3 model via PRUN_TEST_MODEL"]
+    #[ignore = "requires a Compact PRK model via PRUN_TEST_MODEL"]
     fn streaming_preserves_rng_single_chunk_exactness_and_cancellation() {
         let path = std::env::var_os("PRUN_TEST_MODEL")
-            .expect("set PRUN_TEST_MODEL to supertonic-3-compact.prk or compact.st3");
+            .expect("set PRUN_TEST_MODEL to supertonic-3-compact.prk");
         let model = Model::load(Path::new(&path)).expect("load model");
         assert!(model.supports_w4a8(), "compact model should report supports_w4a8=true");
         let opts = Options {
@@ -1455,16 +1449,10 @@ mod graph_tests {
     }
 
     #[test]
-    #[ignore = "requires staged ST3 + PRK profiles via PRUN_STAGING_DIR and PRUN_ST3_DIR"]
-    fn st3_to_prk_bit_exact_pcm_and_author_parity() {
-        let Some(staging_dir) = std::env::var_os("PRUN_STAGING_DIR") else {
-            return;
-        };
-        let Some(st3_dir) = std::env::var_os("PRUN_ST3_DIR") else {
-            return;
-        };
-        let staging = Path::new(&staging_dir);
-        let st3_root = Path::new(&st3_dir);
+    #[ignore = "requires the published PRK profiles via PRUN_MODELS_DIR"]
+    fn published_prk_profiles_synthesize() {
+        let models = std::env::var_os("PRUN_MODELS_DIR").expect("set PRUN_MODELS_DIR");
+        let models = Path::new(&models);
         let opts = Options {
             steps: 8,
             speed: 1.05,
@@ -1472,84 +1460,44 @@ mod graph_tests {
             threads: 4,
         };
         let phrase = "Привіт, світе! Сьогодні чудовий день.";
-        let expected_author = [0x33u8, 0x31, 0x34, 0x72, 0x6F, 0x63, 0x6B];
+        let expected_author = b"314rock".as_slice();
 
-        for &(profile, w4a8) in &[
+        for (profile, w4a8) in [
             ("small", true),
             ("compact", true),
             ("balanced", true),
             ("int8", false),
             ("fp32", false),
         ] {
-            let st3_path = st3_root.join(format!("{profile}.st3"));
-            let prk_path = staging
-                .join("supertonic-3-prk")
-                .join(format!("supertonic-3-{profile}.prk"));
-            let m_st3 = Model::load(&st3_path).expect("load st3");
-            let m_prk = Model::load(&prk_path).expect("load prk");
-            assert_eq!(m_st3.architecture(), "supertonic-3");
-            assert_eq!(m_prk.architecture(), "supertonic-3");
-            assert_eq!(m_st3.author(), None);
-            assert_eq!(m_prk.author(), Some(expected_author.as_slice()));
-            assert_eq!(m_st3.sample_rate(), m_prk.sample_rate());
-            assert_eq!(m_st3.supports_w4a8(), w4a8);
-            assert_eq!(m_prk.supports_w4a8(), w4a8);
-            let v_st3: Vec<&str> = m_st3.voices().collect();
-            let v_prk: Vec<&str> = m_prk.voices().collect();
-            assert_eq!(v_st3, v_prk);
+            let path = models.join(format!("supertonic-3-{profile}.prk"));
+            let model = Model::load(&path).unwrap();
+            assert_eq!(model.architecture(), "supertonic-3");
+            assert_eq!(model.author(), Some(expected_author));
+            assert_eq!(model.sample_rate(), 44_100);
+            assert_eq!(model.voices().count(), 10);
+            assert_eq!(model.supports_w4a8(), w4a8);
+            let audio = model.synthesize(phrase, "uk", "M1", opts).unwrap();
+            assert_eq!(audio.sample_rate, 44_100);
+            assert!(audio.samples.iter().all(|sample| sample.is_finite()));
+            assert!(audio.samples.iter().any(|sample| sample.abs() > 0.01));
 
-            // Bit-exact Float PCM parity
-            let a_st3 = m_st3.synthesize(phrase, "uk", "M1", opts).unwrap();
-            let a_prk = m_prk.synthesize(phrase, "uk", "M1", opts).unwrap();
-            assert_eq!(a_st3.sample_rate, a_prk.sample_rate);
-            assert_eq!(a_st3.samples.len(), a_prk.samples.len());
-            let mut diff_bits = 0usize;
-            let mut max_abs = 0.0f32;
-            for (&x, &y) in a_st3.samples.iter().zip(&a_prk.samples) {
-                if x.to_bits() != y.to_bits() {
-                    diff_bits += 1;
-                }
-                max_abs = max_abs.max((x - y).abs());
-            }
-            assert_eq!(
-                diff_bits, 0,
-                "{profile} float PCM differed on {diff_bits} samples (max_abs={max_abs})"
-            );
-            assert_eq!(max_abs, 0.0);
-
-            // Bit-exact IntegerExperimental PCM parity where w4a8=true
             if w4a8 && RuntimeState::supports_integer() {
-                let mut s_st3 = m_st3
+                let mut session = model
                     .session_with_backend(4, Backend::IntegerExperimental)
                     .unwrap();
-                let mut s_prk = m_prk
-                    .session_with_backend(4, Backend::IntegerExperimental)
-                    .unwrap();
-                let i_st3 = s_st3.synthesize(phrase, "uk", "M1", opts).unwrap();
-                let i_prk = s_prk.synthesize(phrase, "uk", "M1", opts).unwrap();
-                assert_eq!(i_st3.samples.len(), i_prk.samples.len());
-                let int_diff_bits = i_st3
-                    .samples
-                    .iter()
-                    .zip(&i_prk.samples)
-                    .filter(|(x, y)| x.to_bits() != y.to_bits())
-                    .count();
-                assert_eq!(
-                    int_diff_bits, 0,
-                    "{profile} W4A8 PCM differed on {int_diff_bits} samples"
-                );
+                let integer = session.synthesize(phrase, "uk", "M1", opts).unwrap();
+                assert_eq!(integer.samples.len(), audio.samples.len());
+                assert!(integer.samples.iter().all(|sample| sample.is_finite()));
+                assert!(integer.samples.iter().any(|sample| sample.abs() > 0.01));
             }
-            eprintln!("PARITY OK: supertonic-3-{profile} (Float + W4A8={w4a8}): diff_bits=0, max_abs=0.0, samples={}, author=314rock", a_prk.samples.len());
         }
 
         #[cfg(feature = "holos")]
         for profile in ["quality", "balanced", "compact", "small", "mini", "nano"] {
-            let prk_path = staging
-                .join("holostts-prk")
-                .join(format!("holostts-{profile}.prk"));
+            let prk_path = models.join(format!("holostts-{profile}.prk"));
             let m = Model::load(&prk_path).expect("load holos prk");
             assert_eq!(m.architecture(), "holos-v1");
-            assert_eq!(m.author(), Some(expected_author.as_slice()));
+            assert_eq!(m.author(), Some(expected_author));
             assert_eq!(m.sample_rate(), 24_000);
             assert!(m.supports_w4a8());
             assert_eq!(m.voices().count(), 27);

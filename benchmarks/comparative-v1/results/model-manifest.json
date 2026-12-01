@@ -2,7 +2,7 @@
   "revisions": {
     "original_revision": "724fb5abbf5502583fb520898d45929e62f02c0b",
     "robbiemed_revision": "38303b5434210a3bbd1fa287ffce287e10a943b0",
-    "st3_revision": "8dd77ff5e6f4b57282f76c676cd70379b08f2fd5"
+    "archived_pack_revision": "8dd77ff5e6f4b57282f76c676cd70379b08f2fd5"
   },
   "ort_runtime_support": {
     "cpython": 36248516,
@@ -133,13 +133,13 @@
       ]
     },
     "09-tiny-compact-asym": {
-      "label": "tinyTTS Compact W4A8 Asym",
-      "runtime": "tinytts",
+      "label": "Compact W4A8 Asym",
+      "runtime": "archived-native",
       "profile": "compact",
       "backend": "asym",
       "files": [
         {
-          "file": "web\\assets\\compact.st3",
+          "profile": "compact",
           "bytes": 81859450,
           "sha256": "6c2cdd24f4aed55ddf164b12255fccd501c903d28c74f3790090062bf68aaaa2"
         }
@@ -156,13 +156,13 @@
       ]
     },
     "10-tiny-small-asym": {
-      "label": "tinyTTS Small W4A8 Asym",
-      "runtime": "tinytts",
+      "label": "Small W4A8 Asym",
+      "runtime": "archived-native",
       "profile": "small",
       "backend": "asym",
       "files": [
         {
-          "file": "web\\assets\\small.st3",
+          "profile": "small",
           "bytes": 74097274,
           "sha256": "1bcd435803c1c9d806a2dfc6799d6fbac0a928b9dca7435d141b45d8f62afafc"
         }

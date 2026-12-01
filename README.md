@@ -1,10 +1,10 @@
 # P-Run
 
-**Run more. Use less.** *(formerly TinyTTS)*
+**Run more. Use less.**
 
-P-Run is a lightweight, dependency-free neural inference engine in Rust and WebAssembly. Built around the unified **PRK v1 (`.prk`)** container (with full legacy `.st3` read compatibility), it ships today with production local TTS runtimes for **Supertonic 3** (31 languages, 10 voices, 44.1 kHz) and **HolosTTS** (Ukrainian, 27 voices, 24 kHz, built-in `ipa-uk` G2P) — running entirely on CPU or in the browser with zero cloud calls.
+P-Run is a lightweight, dependency-free neural inference engine in Rust and WebAssembly. Built around the unified **PRK v1 (`.prk`)** container, it ships today with production local TTS runtimes for **Supertonic 3** (31 languages, 10 voices, 44.1 kHz) and **HolosTTS** (Ukrainian, 27 voices, 24 kHz, built-in `ipa-uk` G2P) — running entirely on CPU or in the browser with zero cloud calls.
 
-[Live demo](https://314rock.github.io/P-Run/) · [Releases](https://github.com/314rock/P-Run/releases) · [Supertonic 3 `.prk`](https://huggingface.co/314rock/supertonic-3-prk) · [HolosTTS `.prk`](https://huggingface.co/314rock/holostts-prk) · [PRK migration guide](docs/PRK_MIGRATION.md)
+[Live demo](https://314rock.github.io/P-Run/) · [Releases](https://github.com/314rock/P-Run/releases) · [Supertonic 3 `.prk`](https://huggingface.co/314rock/supertonic-3-prk) · [HolosTTS `.prk`](https://huggingface.co/314rock/holostts-prk) · [Model guide](docs/models.md)
 
 ## Highlights
 
@@ -67,7 +67,7 @@ Text columns show median milliseconds / RTF.
 | 4 | Compact | 3.27× / 2.84× / 2.10× | 2.20× / 1.69× / 1.12× | 79.5% / 78.1% | 56.3% / 67.0% |
 | 4 | Small | 3.37× / 2.80× / 2.13× | 2.27× / 1.67× / 1.13× | 81.4% / 79.3% | 60.5% / 68.9% |
 
-Comparative timings above come from the recorded `v0.3.0-alpha` Ryzen 9 5950X series (`ORT 1.32.0 CPUExecutionProvider`). PRK v1 (`supertonic-3-*.prk`) uses bit-exact identical tensor payloads and produces bit-identical PCM (`diff_bits = 0`, `max_abs = 0.0`) with verified zero speed/RAM regression (`compact.st3` vs `supertonic-3-compact.prk` on `p-run v0.1.0-alpha`: `263.0 ms` vs `263.0 ms`, `94.58` vs `94.59 MiB`). [Methodology, raw data, and reproduction](benchmarks/README.md)
+The Supertonic 3 comparison is a recorded Ryzen 9 5950X series from an earlier engine snapshot with ONNX Runtime 1.32.0 CPUExecutionProvider. The native timings and package sizes in those tables describe the original benchmark inputs. Current downloadable PRK sizes and digests are listed below. [Methodology and raw data](benchmarks/README.md)
 
 ---
 
@@ -193,7 +193,7 @@ await player.play(stream);
 
 ## Unified PRK v1 Models
 
-All models ship in the **PRK v1 (`.prk`)** container (64-byte-aligned sections, exact 7-byte ASCII packager tag `314rock` = `33 31 34 72 6F 63 6B` in non-tensor metadata, original upstream licenses preserved). Legacy `.st3` files remain directly readable.
+All models ship in the **PRK v1 (`.prk`)** container (64-byte-aligned sections, exact 7-byte ASCII packager tag `314rock` = `33 31 34 72 6F 63 6B` in non-tensor metadata, original upstream licenses preserved).
 
 ### Supertonic 3 (`314rock/supertonic-3-prk` · 31 languages · 10 voices · 44.1 kHz)
 
@@ -218,7 +218,7 @@ In the browser, HolosTTS integer execution requires Relaxed SIMD. SIMD128 uses F
 | Mini | `holostts-mini.prk` | 105.60 MiB | Float, Integer (W4A8/W8A7) |
 | Nano | `holostts-nano.prk` | 93.60 MiB | Float, Integer (W4A8/W8A7) |
 
-[Full checksums & migration table](docs/PRK_MIGRATION.md)
+[Profile checksums](docs/models.md)
 
 ---
 
@@ -237,8 +237,8 @@ In the browser, HolosTTS integer execution requires Relaxed SIMD. SIMD128 uses F
 ## Documentation
 
 - [Runtime architecture](docs/architecture.md)
-- [PRK v1, ST3, and quantization](docs/quantization.md)
-- [PRK migration & Hugging Face release guide](docs/PRK_MIGRATION.md)
+- [PRK v1 and quantization](docs/quantization.md)
+- [PRK profiles and published revisions](docs/models.md)
 - [Browser SDK and deployment](docs/browser.md)
 - [Benchmarks and reproduction](benchmarks/README.md)
 - [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)

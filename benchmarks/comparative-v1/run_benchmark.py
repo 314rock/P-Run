@@ -27,14 +27,14 @@ ROOT = HERE.parents[1]
 MODELS = [
     ("01-original-fp32", "Original FP32", "ort", "original", "float"),
     ("02-robbiemed-int8", "robbiemed INT8", "ort", "robbiemed", "float"),
-    ("03-tiny-fp32", "tinyTTS FP32", "tinytts", "fp32", "float"),
-    ("04-tiny-int8", "tinyTTS INT8", "tinytts", "int8", "float"),
-    ("05-tiny-balanced", "tinyTTS Balanced", "tinytts", "balanced", "float"),
-    ("06-tiny-compact", "tinyTTS Compact", "tinytts", "compact", "float"),
-    ("07-tiny-small", "tinyTTS Small", "tinytts", "small", "float"),
-    ("08-tiny-balanced-asym", "tinyTTS Balanced W4A8 Asym", "tinytts", "balanced", "asym"),
-    ("09-tiny-compact-asym", "tinyTTS Compact W4A8 Asym", "tinytts", "compact", "asym"),
-    ("10-tiny-small-asym", "tinyTTS Small W4A8 Asym", "tinytts", "small", "asym"),
+    ("03-tiny-fp32", "P-Run FP32", "p-run", "fp32", "float"),
+    ("04-tiny-int8", "P-Run INT8", "p-run", "int8", "float"),
+    ("05-tiny-balanced", "P-Run Balanced", "p-run", "balanced", "float"),
+    ("06-tiny-compact", "P-Run Compact", "p-run", "compact", "float"),
+    ("07-tiny-small", "P-Run Small", "p-run", "small", "float"),
+    ("08-tiny-balanced-asym", "P-Run Balanced W4A8 Asym", "p-run", "balanced", "asym"),
+    ("09-tiny-compact-asym", "P-Run Compact W4A8 Asym", "p-run", "compact", "asym"),
+    ("10-tiny-small-asym", "P-Run Small W4A8 Asym", "p-run", "small", "asym"),
 ]
 RELEASE_MODELS = [MODELS[i] for i in (0, 1, 8, 9)]
 
@@ -116,7 +116,7 @@ def environment(exe, revision):
         "os": platform.platform(), "simd": capture(str(exe), "--simd").split(","),
         "rustc": capture("rustc", "--version"), "python": sys.version,
         "numpy": np.__version__, "onnxruntime": onnxruntime.__version__,
-        "tinytts_commit": revision, "native_exe_sha256": file_hash(exe),
+        "engine_commit": revision, "native_exe_sha256": file_hash(exe),
         "power_plan": capture("powercfg", "/GETACTIVESCHEME"),
         "providers": ["CPUExecutionProvider"], "ort_execution": "sequential, inter_op=1, ORT_ENABLE_ALL",
     }
@@ -155,7 +155,7 @@ def manifest(cfg, exe, models):
                     files[Path(cfg["robbiemed_root"]) / name] = digest
             artifacts = ort_artifacts
         else:
-            files = {Path(cfg["st3_root"]) / f"{profile}.st3": cfg["st3_hashes"][profile]}
+            files = {Path(cfg["prk_root"]) / f"supertonic-3-{profile}.prk": cfg["prk_hashes"][profile]}
             artifacts = [exe]
         assets = []
         for path, digest in files.items():
@@ -172,7 +172,7 @@ def manifest(cfg, exe, models):
                          runtime_support_bytes=support_bytes,
                          model_plus_runtime_bytes=model_bytes + runtime_bytes + support_bytes,
                          runtime_artifacts=[dict(file=p.name, bytes=p.stat().st_size) for p in artifacts])
-    return dict(revisions={k: cfg[k] for k in ("original_revision", "robbiemed_revision", "st3_revision")},
+    return dict(revisions={k: cfg[k] for k in ("original_revision", "robbiemed_revision", "prk_revision")},
                 ort_runtime_support=ort_support, configurations=rows)
 
 
@@ -187,7 +187,7 @@ def worker(cfg, model, cases, mode, threads, steps, mask, directory, exe):
         case_file = directory / "cases.tsv"
         case_file.write_text("".join("\t".join(c[k] for k in ("id", "language", "role", "text")) + "\n"
                                      for c in cases), encoding="utf-8")
-        cmd = [str(exe), str(Path(cfg["st3_root"]) / f"{profile}.st3"), backend, mode,
+        cmd = [str(exe), str(Path(cfg["prk_root"]) / f"supertonic-3-{profile}.prk"), backend, mode,
                str(threads), str(steps), str(cfg["speed"]), str(cfg["seed"]), cfg["voice"],
                f"{mask:x}", str(cfg["warmup"]), str(cfg["runs"]), str(cfg["retry_cv"]),
                str(case_file), str(directory)]
@@ -275,8 +275,8 @@ def input_check(cfg, cases, mask, scratch, exe, profiles, reference):
 def performance(cfg, cases, location, exe, selected, revision):
     env_path = location / "environment.json"
     env = read(env_path) if env_path.exists() else environment(exe, revision)
-    if env["tinytts_commit"] != revision:
-        raise ValueError("use a new results directory for a different tinyTTS revision")
+    if env["engine_commit"] != revision:
+        raise ValueError("use a new results directory for a different P-Run revision")
     binary_digest = file_hash(exe)
     if env.get("native_exe_sha256", binary_digest) != binary_digest:
         raise ValueError("use a new results directory for a different native binary")
@@ -369,7 +369,7 @@ def main():
     if args.native is not None and not args.native.is_file():
         parser.error("--native must point to an existing executable")
     cfg=read(HERE / "config.json")
-    for name in ("original_root","robbiemed_root","st3_root","asr_model"):
+    for name in ("original_root","robbiemed_root","prk_root","asr_model"):
         cfg[name]=str(ROOT / cfg[name])
     cases=read(HERE / "dataset.json")
     output=args.results.resolve()

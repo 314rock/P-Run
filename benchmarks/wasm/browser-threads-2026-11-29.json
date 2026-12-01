@@ -38,7 +38,6 @@
         {
           "id": "B",
           "label": "Stage 1 SIMD128 (1t)",
-          "wasm_url": "./assets/tinytts-simd128.wasm",
           "threads": 1,
           "active_threads": 1,
           "wasm_bytes": 400344,
@@ -47,7 +46,6 @@
         {
           "id": "D",
           "label": "WASM Threads 2t (simd128)",
-          "wasm_url": "./assets/tinytts-simd128-threads.wasm",
           "threads": 2,
           "active_threads": 2,
           "wasm_bytes": 413493,
@@ -56,7 +54,6 @@
         {
           "id": "E",
           "label": "WASM Threads 4t (simd128)",
-          "wasm_url": "./assets/tinytts-simd128-threads.wasm",
           "threads": 4,
           "active_threads": 4,
           "wasm_bytes": 413493,
@@ -595,7 +592,6 @@
         {
           "id": "B",
           "label": "Stage 1 SIMD128 (1t)",
-          "wasm_url": "./assets/tinytts-simd128.wasm",
           "threads": 1,
           "active_threads": 1,
           "wasm_bytes": 400344,
@@ -604,7 +600,6 @@
         {
           "id": "D",
           "label": "WASM Threads 2t (simd128)",
-          "wasm_url": "./assets/tinytts-simd128-threads.wasm",
           "threads": 2,
           "active_threads": 2,
           "wasm_bytes": 413493,
@@ -613,7 +608,6 @@
         {
           "id": "E",
           "label": "WASM Threads 4t (simd128)",
-          "wasm_url": "./assets/tinytts-simd128-threads.wasm",
           "threads": 4,
           "active_threads": 4,
           "wasm_bytes": 413493,
@@ -1152,7 +1146,6 @@
         {
           "id": "B",
           "label": "Stage 1 SIMD128 (1t)",
-          "wasm_url": "./assets/tinytts-simd128.wasm",
           "threads": 1,
           "active_threads": 1,
           "wasm_bytes": 400344,
@@ -1161,7 +1154,6 @@
         {
           "id": "D",
           "label": "WASM Threads 2t (simd128)",
-          "wasm_url": "./assets/tinytts-simd128-threads.wasm",
           "threads": 2,
           "active_threads": 2,
           "wasm_bytes": 413493,
@@ -1170,7 +1162,6 @@
         {
           "id": "E",
           "label": "WASM Threads 4t (simd128)",
-          "wasm_url": "./assets/tinytts-simd128-threads.wasm",
           "threads": 4,
           "active_threads": 4,
           "wasm_bytes": 413493,
@@ -1709,7 +1700,6 @@
         {
           "id": "B",
           "label": "Stage 1 SIMD128 (1t)",
-          "wasm_url": "./assets/tinytts-simd128.wasm",
           "threads": 1,
           "active_threads": 1,
           "wasm_bytes": 400344,
@@ -1718,7 +1708,6 @@
         {
           "id": "D",
           "label": "WASM Threads 2t (simd128)",
-          "wasm_url": "./assets/tinytts-simd128-threads.wasm",
           "threads": 2,
           "active_threads": 2,
           "wasm_bytes": 413493,
@@ -1727,7 +1716,6 @@
         {
           "id": "E",
           "label": "WASM Threads 4t (simd128)",
-          "wasm_url": "./assets/tinytts-simd128-threads.wasm",
           "threads": 4,
           "active_threads": 4,
           "wasm_bytes": 413493,
@@ -2266,7 +2254,6 @@
         {
           "id": "B",
           "label": "Stage 1 SIMD128 (1t)",
-          "wasm_url": "./assets/tinytts-simd128.wasm",
           "threads": 1,
           "active_threads": 1,
           "wasm_bytes": 400344,
@@ -2275,7 +2262,6 @@
         {
           "id": "C",
           "label": "ARM64 Relaxed SDOT (1t)",
-          "wasm_url": "./assets/tinytts-relaxed-sdot.wasm",
           "threads": 1,
           "active_threads": 1,
           "wasm_bytes": 405258,
@@ -2284,7 +2270,6 @@
         {
           "id": "D",
           "label": "WASM Threads 2t (simd128)",
-          "wasm_url": "./assets/tinytts-simd128-threads.wasm",
           "threads": 2,
           "active_threads": 2,
           "wasm_bytes": 413493,
@@ -2293,7 +2278,6 @@
         {
           "id": "E",
           "label": "WASM Threads 4t (simd128)",
-          "wasm_url": "./assets/tinytts-simd128-threads.wasm",
           "threads": 4,
           "active_threads": 4,
           "wasm_bytes": 413493,

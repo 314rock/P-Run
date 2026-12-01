@@ -1,4 +1,4 @@
-"""Unified PRK v1 (.prk) model exporter, lossless ST3->PRK converter, and inspector.
+"""Unified PRK v1 (.prk) HolosTTS exporter and model inspector.
 
 PRK (Pi + Rock, by 314rock) is the single universal, 64-byte-aligned binary model
 container for P-Run across all supported architectures:
@@ -13,8 +13,8 @@ Usage:
     # Export HolosTTS MLX bundle -> PRK:
     python scripts/export_prk.py holos .local/holos-models/mlx holostts-balanced.prk --profile balanced
 
-    # Losslessly convert existing Supertonic 3 ST3 -> PRK (zero re-quantization):
-    python scripts/export_prk.py st3-to-prk compact.st3 supertonic-3-compact.prk --profile compact
+    # Export Supertonic 3 ONNX assets directly to PRK:
+    python scripts/export_supertonic.py .local/assets supertonic-3-compact.prk --profile compact
 
     # Inspect any PRK file and verify the 7-byte 314rock author tag:
     python scripts/export_prk.py inspect supertonic-3-compact.prk
@@ -52,7 +52,7 @@ SEC_VOICES = 3
 SEC_TENSOR_DIR = 4
 SEC_TENSOR_DATA = 5
 SEC_QUANT_META = 6
-SEC_ST3_GRAPHS = 7
+SEC_SUPERTONIC_GRAPHS = 7
 SEC_AUTHOR = 8
 
 # Tensor kinds (matching P-Run Kind indices 0..=4)
@@ -82,11 +82,7 @@ TENSOR_FLAG_K_PADDED_32 = 1 << 0
 
 
 def quantize_rows(array, kind: int) -> tuple[bytes, int, int]:
-    """Store rows as blocks of 32 with a binary16 scale and signed 4-bit or 8-bit values.
-
-    Matches scripts/export_st3.py bit-for-bit so P-Run SIMD/W4A8/Q8 kernels
-    work identically across ST3 and PRK packages.
-    """
+    """Store rows as blocks of 32 with a binary16 scale and signed 4-bit or 8-bit values."""
     import numpy as np
     rows = np.ascontiguousarray(array, dtype=np.float32).reshape(array.shape[0], -1)
     n_rows, width = rows.shape
@@ -500,170 +496,6 @@ def export_holos_prk(
     )
 
 
-def _kind_row_bytes(kind: int, width: int) -> int:
-    if kind == KIND_F32:
-        return width * 4
-    if kind == KIND_I64:
-        return width * 8
-    if kind == KIND_F16:
-        return width * 2
-    if kind == KIND_Q4:
-        return ((width + 31) // 32) * 18
-    if kind == KIND_Q8:
-        return ((width + 31) // 32) * 34
-    raise ValueError(f"unknown kind {kind}")
-
-
-def convert_st3_to_prk(
-    st3_path: Path,
-    output: Path,
-    profile: str | None = None,
-    source_rev: str = "724fb5abbf5502583fb520898d45929e62f02c0b",
-) -> None:
-    """Losslessly repackage an existing Supertonic 3 .st3 binary into PRK v1 (`ARCH_SUPERTONIC_V3`).
-
-    Copies EVERY tensor payload byte-for-byte without re-quantization or numerical changes,
-    embeds the exact 7-byte ASCII author tag `314rock` (`33 31 34 72 6F 63 6B`), and self-verifies
-    per-tensor SHA-256 bit-exactness after writing.
-    """
-    raw = st3_path.read_bytes()
-    st3_sha256 = hashlib.sha256(raw).hexdigest()
-    if len(raw) < 16 or raw[:8] != b"TINYST3\0":
-        raise ValueError(f"{st3_path} is not a valid ST3 file")
-    version = struct.unpack_from("<I", raw, 8)[0]
-    if version != 1:
-        raise ValueError(f"unsupported ST3 version {version}")
-
-    pos = 12
-    blob_count = struct.unpack_from("<I", raw, pos)[0]
-    pos += 4
-
-    inferred_profile = profile or st3_path.stem.removeprefix("tinytts-").removeprefix("supertonic-3-")
-    dir_buf = bytearray(struct.pack("<I", blob_count))
-    size_by_kind: Counter[int] = Counter()
-    count_by_kind: Counter[int] = Counter()
-    src_hashes: list[str] = []
-
-    output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=output.parent, prefix=output.name + ".data.", delete=False) as data_tmp:
-        data_tmp_path = Path(data_tmp.name)
-
-    try:
-        with data_tmp_path.open("wb") as df:
-            rel_offset = 0
-            for idx in range(blob_count):
-                kind = raw[pos]
-                rank = raw[pos + 1]
-                pos += 2
-                shape = list(struct.unpack_from(f"<{rank}I", raw, pos))
-                pos += 4 * rank
-                byte_len = struct.unpack_from("<I", raw, pos)[0]
-                pos += 4
-                pos += (64 - (pos % 64)) % 64
-                payload = raw[pos : pos + byte_len]
-                if len(payload) != byte_len:
-                    raise ValueError(f"truncated ST3 blob {idx}")
-                pos += byte_len
-
-                # Compute exact PRK (stored_rows, stored_width, flags) matching src/prk.rs + src/format.rs
-                if kind in (KIND_Q4, KIND_Q8):
-                    if rank < 2:
-                        raise ValueError(f"quantized ST3 blob {idx} has rank {rank}")
-                    stored_rows = shape[0]
-                    logical_width = math.prod(shape[1:])
-                    stored_width = ((logical_width + 31) // 32) * 32
-                    tflags = TENSOR_FLAG_K_PADDED_32 if stored_width != logical_width else 0
-                else:
-                    tflags = 0
-                    if rank == 0:
-                        stored_rows, stored_width = 1, 1
-                    elif rank == 1:
-                        stored_rows, stored_width = 1, shape[0]
-                    else:
-                        total_elems = math.prod(shape)
-                        if total_elems == 0:
-                            stored_rows, stored_width = 0, 0
-                        else:
-                            stored_rows = shape[0]
-                            stored_width = math.prod(shape[1:])
-
-                expected_len = stored_rows * _kind_row_bytes(kind, stored_width)
-                if expected_len != byte_len:
-                    raise ValueError(
-                        f"blob {idx} kind={kind} shape={shape}: byte_len={byte_len} != expected={expected_len}"
-                    )
-
-                pad_bytes = align64(rel_offset) - rel_offset
-                if pad_bytes:
-                    df.write(b"\0" * pad_bytes)
-                    rel_offset += pad_bytes
-                df.write(payload)
-
-                name_raw = f"blob.{idx}".encode("ascii")
-                dir_buf += struct.pack("<H", len(name_raw))
-                dir_buf += name_raw
-                dir_buf += struct.pack("<BBH", kind, rank, tflags)
-                for dim in shape:
-                    dir_buf += struct.pack("<I", dim)
-                dir_buf += struct.pack("<IIQQ", stored_rows, stored_width, rel_offset, byte_len)
-
-                rel_offset += byte_len
-                size_by_kind[kind] += byte_len
-                count_by_kind[kind] += 1
-                src_hashes.append(hashlib.sha256(payload).hexdigest())
-
-        st3_tail = raw[pos:]
-        sample_rate, hop, compression, channels = struct.unpack_from("<IIII", st3_tail, 0)
-        if (sample_rate, hop, compression, channels) != (44100, 512, 6, 24):
-            raise ValueError(f"unexpected ST3 audio header {(sample_rate, hop, compression, channels)}")
-
-        model_config = {
-            "arch": "supertonic-3",
-            "sample_rate": sample_rate,
-            "hop": hop,
-            "compression": compression,
-            "channels": channels,
-            "profile": inferred_profile,
-            "source_model": "Supertone/supertonic-3",
-            "source_rev": source_rev,
-            "license": "bigscience-openrail-m",
-            "attribution": "Copyright (c) 2026 Supertone Inc. (original Supertonic 3 model and voice presets); repackaged losslessly for P-Run in PRK v1.",
-        }
-        quant_meta = {
-            "profile": inferred_profile,
-            "conversion": "lossless-st3-to-prk",
-            "source_st3_sha256": st3_sha256,
-            "source_repo": "Supertone/supertonic-3",
-            "source_rev": source_rev,
-            "license": "bigscience-openrail-m",
-            "w4a8_capable": count_by_kind[KIND_Q4] > 0,
-            "bytes_by_kind": {KIND_NAMES[k]: v for k, v in sorted(size_by_kind.items())},
-            "tensors_by_kind": {KIND_NAMES[k]: v for k, v in sorted(count_by_kind.items())},
-        }
-
-        sections: list[tuple[int, bytes | None]] = [
-            (SEC_MODEL_CONFIG, json.dumps(model_config, separators=(",", ":")).encode("utf-8")),
-            (SEC_QUANT_META, json.dumps(quant_meta, separators=(",", ":")).encode("utf-8")),
-            (SEC_AUTHOR, PRK_AUTHOR),
-            (SEC_ST3_GRAPHS, st3_tail),
-            (SEC_TENSOR_DIR, bytes(dir_buf)),
-            (SEC_TENSOR_DATA, None),
-        ]
-        write_prk_file(output, ARCH_SUPERTONIC_V3, sample_rate, sections, data_tmp_path)
-    finally:
-        data_tmp_path.unlink(missing_ok=True)
-
-    # Mandatory bit-exact self-verification of every tensor payload + 7-byte author tag
-    info = read_prk_summary(output, verify_hashes=src_hashes)
-    if info["author_bytes"] != PRK_AUTHOR:
-        raise RuntimeError(f"author tag mismatch: {info['author_bytes']!r}")
-    out_mib = output.stat().st_size / (1024 * 1024)
-    print(
-        f"{output}: {out_mib:.2f} MiB (PRK v1, arch=supertonic-3, profile={inferred_profile}, "
-        f"tensors={blob_count} bit-exact verified, author={info['author_hex']}, sha256={info['sha256'][:16]}...)"
-    )
-
-
 def read_prk_summary(prk_path: Path, verify_hashes: list[str] | None = None) -> dict:
     raw = prk_path.read_bytes()
     if len(raw) < 32 or raw[:4] != PRK_MAGIC:
@@ -742,7 +574,7 @@ def parse_override(raw: str) -> tuple[str, int]:
 
 def main() -> None:
     # Backwards-compatible shorthand: `export_prk.py <mlx_dir> <out.prk> [--profile ...]`
-    if len(sys.argv) >= 3 and sys.argv[1] not in ("holos", "st3-to-prk", "inspect", "-h", "--help"):
+    if len(sys.argv) >= 3 and sys.argv[1] not in ("holos", "inspect", "-h", "--help"):
         sys.argv.insert(1, "holos")
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -769,24 +601,12 @@ def main() -> None:
         help="Pinned Hugging Face revision SHA recorded in MODEL_CONFIG / QUANT_META",
     )
 
-    p_st3 = sub.add_parser("st3-to-prk", help="Losslessly convert Supertonic 3 .st3 to PRK v1 (.prk)")
-    p_st3.add_argument("input_st3", type=Path, help="Input .st3 file")
-    p_st3.add_argument("output_prk", type=Path, help="Output .prk file")
-    p_st3.add_argument("--profile", default=None, help="Profile label recorded in metadata (default: stem)")
-    p_st3.add_argument(
-        "--source-rev",
-        default="724fb5abbf5502583fb520898d45929e62f02c0b",
-        help="Pinned Supertone/supertonic-3 revision SHA",
-    )
-
     p_insp = sub.add_parser("inspect", help="Inspect a .prk file and verify its 314rock author tag")
     p_insp.add_argument("prk_file", type=Path, help="Input .prk file")
 
     args = parser.parse_args()
     if args.cmd == "holos":
         export_holos_prk(args.mlx_dir, args.output, args.profile, args.override, args.source_rev)
-    elif args.cmd == "st3-to-prk":
-        convert_st3_to_prk(args.input_st3, args.output_prk, args.profile, args.source_rev)
     elif args.cmd == "inspect":
         info = read_prk_summary(args.prk_file)
         ok = info["author_bytes"] == PRK_AUTHOR

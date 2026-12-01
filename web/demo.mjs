@@ -189,7 +189,7 @@ async function loadCatalogue() {
         ));
         profile.value = models.has("compact") ? "compact" : catalogue[0]?.id ?? "";
     } catch {
-        if (!loadingModel && !loaded) status(modelStatus, "Model list unavailable. Open a local .prk or .st3 file.", true);
+        if (!loadingModel && !loaded) status(modelStatus, "Model list unavailable. Open a local .prk file.", true);
     } finally {
         updateControls();
     }

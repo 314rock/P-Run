@@ -79,7 +79,7 @@ def tokenize(text, language, index):
 
 
 class Noise:
-    """SplitMix64 followed by Box-Muller, consuming full pairs like tinyTTS."""
+    """SplitMix64 followed by Box-Muller, consuming the same pairs as P-Run."""
     def __init__(self, seed):
         self.state = seed
 

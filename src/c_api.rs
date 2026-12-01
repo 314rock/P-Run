@@ -244,7 +244,7 @@ pub unsafe extern "C" fn p_run_model_architecture(
 }
 
 /// Copies the raw PRK author metadata bytes (exact ASCII without NUL terminator, e.g. 7 bytes `314rock`).
-/// Returns the byte length (0 if `model` is NULL or the model has no author metadata, e.g. legacy ST3).
+/// Returns the byte length (0 if `model` is NULL or the model has no author metadata).
 #[no_mangle]
 pub unsafe extern "C" fn p_run_model_author(
     model: *const Model,

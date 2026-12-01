@@ -3,8 +3,8 @@
     "date": "2026-11-28T21:55:20.664Z",
     "node": "v22.17.1",
     "v8": "12.4.254.21-node.27",
-    "base_wasm": "target/v022-base-simd128/wasm32-unknown-unknown/release/tinytts.wasm",
-    "cand_wasm": "target/v022-final-simd128/wasm32-unknown-unknown/release/tinytts.wasm",
+    "base_wasm": "archived build",
+    "cand_wasm": "archived build",
     "base_bytes": 370224,
     "cand_bytes": 384105,
     "bytes_delta": 13881,
@@ -15,7 +15,7 @@
   "cases": [
     {
       "id": "compact_5s_uk4",
-      "model": "compact.st3",
+      "model": "compact",
       "steps": 5,
       "mode": 0,
       "duration_s": 3.929,
@@ -65,7 +65,7 @@
     },
     {
       "id": "compact_8s_uk4",
-      "model": "compact.st3",
+      "model": "compact",
       "steps": 8,
       "mode": 0,
       "duration_s": 3.929,
@@ -115,7 +115,7 @@
     },
     {
       "id": "small_5s_uk4",
-      "model": "small.st3",
+      "model": "small",
       "steps": 5,
       "mode": 0,
       "duration_s": 3.929,
@@ -165,7 +165,7 @@
     },
     {
       "id": "balanced_5s_uk4",
-      "model": "balanced.st3",
+      "model": "balanced",
       "steps": 5,
       "mode": 0,
       "duration_s": 3.929,

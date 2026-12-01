@@ -1,6 +1,6 @@
 # Security
 
-The active supported line is the latest alpha release of **P-Run**. Use PRK (`.prk`) and legacy ST3 (`.st3`) packages from sources you trust and verify their SHA-256 checksums before loading. The parser checks container structure, section alignment, and bounds. Parser fuzzing and a comprehensive audit of unsafe SIMD and thread-pool code are pending.
+The active supported line is the latest alpha release of **P-Run**. Use PRK (`.prk`) packages from sources you trust and verify their SHA-256 checksums before loading. The parser checks container structure, section alignment, and bounds. Parser fuzzing and a comprehensive audit of unsafe SIMD and thread-pool code are pending.
 
 ## Reporting a vulnerability
 

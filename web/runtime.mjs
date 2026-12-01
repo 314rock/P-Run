@@ -277,7 +277,7 @@ async function streamModelFromOpen(wasm, opened, onProgress, signal, meta) {
         const owned = pointer;
         pointer = 0; // p_run_init_owned consumes the buffer even if parsing fails.
         const model = wasm.p_run_init_owned(owned, size) >>> 0;
-        if (!model) throw new Error("Could not read this PRK/ST3 model.");
+        if (!model) throw new Error("Could not read this PRK model.");
         return model;
     } catch (error) {
         await reader.cancel().catch(() => {});
@@ -861,7 +861,7 @@ export class Runtime {
 
     synthesize(text, rawOptions) {
         this.#requireIdle();
-        if (!this.#model) throw new Error("Load a PRK or ST3 model before synthesizing.");
+        if (!this.#model) throw new Error("Load a PRK model before synthesizing.");
         const { language, voice, mode, steps, speed, seed } = normalizeSynthesisOptions(rawOptions);
         this.#setMode(mode);
         const wasm = this.#wasm;
@@ -913,7 +913,7 @@ export class Runtime {
 
     startStream(textOrNull, rawOptions) {
         this.#requireIdle();
-        if (!this.#model) throw new Error("Load a PRK or ST3 model before synthesizing.");
+        if (!this.#model) throw new Error("Load a PRK model before synthesizing.");
         if (typeof this.#wasm.p_run_stream_new !== "function") {
             throw new Error("The loaded WASM binary does not support streaming synthesis.");
         }

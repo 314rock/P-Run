@@ -61,8 +61,8 @@ function stats(values) {
 function createRunner(mod, modelBytes, text, steps, modeBackend) {
     const t = new WebAssembly.Instance(mod, {}).exports;
     const alloc = (size) => {
-        const ptr = t.tinytts_alloc(size) >>> 0;
-        if (!ptr) throw new Error("tinytts_alloc failed");
+        const ptr = t.p_run_alloc(size) >>> 0;
+        if (!ptr) throw new Error("p_run_alloc failed");
         return ptr;
     };
     const mkStr = (s) => {
@@ -74,10 +74,10 @@ function createRunner(mod, modelBytes, text, steps, modeBackend) {
     const loadStart = performance.now();
     const mPtr = alloc(modelBytes.byteLength);
     new Uint8Array(t.memory.buffer, mPtr, modelBytes.byteLength).set(modelBytes);
-    const model = t.tinytts_init_owned(mPtr, modelBytes.byteLength) >>> 0;
-    if (!model) throw new Error("tinytts_init_owned failed");
-    const session = (modeBackend ? t.tinytts_session_new_with_backend(model, 1, modeBackend) : t.tinytts_session_new(model, 1)) >>> 0;
-    if (!session) throw new Error("tinytts_session_new failed");
+    const model = t.p_run_init_owned(mPtr, modelBytes.byteLength) >>> 0;
+    if (!model) throw new Error("p_run_init_owned failed");
+    const session = (modeBackend ? t.p_run_session_new_with_backend(model, 1, modeBackend) : t.p_run_session_new(model, 1)) >>> 0;
+    if (!session) throw new Error("p_run_session_new failed");
     const loadMs = performance.now() - loadStart;
 
     const strs = [mkStr(text), mkStr("uk"), mkStr("M1")];
@@ -92,7 +92,7 @@ function createRunner(mod, modelBytes, text, steps, modeBackend) {
 
     function runBatch(capturePcm = false) {
         const start = performance.now();
-        const status = t.tinytts_session_synthesize_pcm(session, textPtr, langPtr, voicePtr, optsPtr, outPtr);
+        const status = t.p_run_session_synthesize_pcm(session, textPtr, langPtr, voicePtr, optsPtr, outPtr);
         const ms = performance.now() - start;
         if (status !== 0) throw new Error(`synth failed: ${status}`);
         const mem = t.memory.buffer;
@@ -121,14 +121,14 @@ function createRunner(mod, modelBytes, text, steps, modeBackend) {
         const chunkOut = alloc(24);
         try {
             const start = performance.now();
-            const handle = t.tinytts_stream_new(session, textPtr, langPtr, voicePtr, optsPtr) >>> 0;
-            if (!handle) throw new Error("tinytts_stream_new failed");
+            const handle = t.p_run_stream_new(session, textPtr, langPtr, voicePtr, optsPtr) >>> 0;
+            if (!handle) throw new Error("p_run_stream_new failed");
             let ttfaMs = null;
             let chunks = 0;
             let totalSamples = 0;
             try {
                 for (;;) {
-                    const status = t.tinytts_stream_next(handle, chunkOut);
+                    const status = t.p_run_stream_next(handle, chunkOut);
                     if (status === 1) break;
                     if (status !== 0) throw new Error(`stream_next failed: ${status}`);
                     if (ttfaMs === null) ttfaMs = performance.now() - start;
@@ -138,21 +138,21 @@ function createRunner(mod, modelBytes, text, steps, modeBackend) {
                     if (dv.getUint32(20, true) !== 0) break;
                 }
             } finally {
-                t.tinytts_stream_free(handle);
+                t.p_run_stream_free(handle);
             }
             const totalMs = performance.now() - start;
             return { ttfaMs, totalMs, chunks, totalSamples, linearMemoryBytes: t.memory.buffer.byteLength };
         } finally {
-            t.tinytts_free_bytes(chunkOut, 24);
+            t.p_run_free_bytes(chunkOut, 24);
         }
     }
 
     function close() {
-        for (const [p, l] of strs) t.tinytts_free_bytes(p, l);
-        t.tinytts_free_bytes(optsPtr, 24);
-        t.tinytts_free_bytes(outPtr, 12);
-        t.tinytts_session_free(session);
-        t.tinytts_free(model);
+        for (const [p, l] of strs) t.p_run_free_bytes(p, l);
+        t.p_run_free_bytes(optsPtr, 24);
+        t.p_run_free_bytes(outPtr, 12);
+        t.p_run_session_free(session);
+        t.p_run_free(model);
     }
 
     return { loadMs, runBatch, runStream, close };
@@ -180,33 +180,33 @@ const candMod = await WebAssembly.compile(candBytes);
 let cases;
 if (matrixMode === "primary") {
     cases = [
-        { id: "compact_5s_uk4", model: "compact.st3", steps: 5, textKey: "uk_4s", mode: backend },
-        { id: "compact_8s_uk4", model: "compact.st3", steps: 8, textKey: "uk_4s", mode: backend },
-        { id: "small_5s_uk4", model: "small.st3", steps: 5, textKey: "uk_4s", mode: backend },
-        { id: "balanced_5s_uk4", model: "balanced.st3", steps: 5, textKey: "uk_4s", mode: backend },
+        { id: "compact_5s_uk4", model: "supertonic-3-compact.prk", steps: 5, textKey: "uk_4s", mode: backend },
+        { id: "compact_8s_uk4", model: "supertonic-3-compact.prk", steps: 8, textKey: "uk_4s", mode: backend },
+        { id: "small_5s_uk4", model: "supertonic-3-small.prk", steps: 5, textKey: "uk_4s", mode: backend },
+        { id: "balanced_5s_uk4", model: "supertonic-3-balanced.prk", steps: 5, textKey: "uk_4s", mode: backend },
     ];
 } else if (matrixMode === "long") {
     cases = [
-        { id: "compact_5s_uk4", model: "compact.st3", steps: 5, textKey: "uk_4s", mode: backend },
-        { id: "compact_8s_uk4", model: "compact.st3", steps: 8, textKey: "uk_4s", mode: backend },
-        { id: "compact_5s_uk10", model: "compact.st3", steps: 5, textKey: "uk_10s", mode: backend },
-        { id: "compact_5s_uk20", model: "compact.st3", steps: 5, textKey: "uk_20s", mode: backend },
-        { id: "small_5s_uk4", model: "small.st3", steps: 5, textKey: "uk_4s", mode: backend },
-        { id: "balanced_5s_uk4", model: "balanced.st3", steps: 5, textKey: "uk_4s", mode: backend },
-        { id: "int8_5s_uk4_float", model: "int8.st3", steps: 5, textKey: "uk_4s", mode: 0 },
+        { id: "compact_5s_uk4", model: "supertonic-3-compact.prk", steps: 5, textKey: "uk_4s", mode: backend },
+        { id: "compact_8s_uk4", model: "supertonic-3-compact.prk", steps: 8, textKey: "uk_4s", mode: backend },
+        { id: "compact_5s_uk10", model: "supertonic-3-compact.prk", steps: 5, textKey: "uk_10s", mode: backend },
+        { id: "compact_5s_uk20", model: "supertonic-3-compact.prk", steps: 5, textKey: "uk_20s", mode: backend },
+        { id: "small_5s_uk4", model: "supertonic-3-small.prk", steps: 5, textKey: "uk_4s", mode: backend },
+        { id: "balanced_5s_uk4", model: "supertonic-3-balanced.prk", steps: 5, textKey: "uk_4s", mode: backend },
+        { id: "int8_5s_uk4_float", model: "supertonic-3-int8.prk", steps: 5, textKey: "uk_4s", mode: 0 },
     ];
 } else if (matrixMode === "full") {
     cases = [
-        { id: "compact_5s_uk4", model: "compact.st3", steps: 5, textKey: "uk_4s", mode: backend },
-        { id: "compact_8s_uk4", model: "compact.st3", steps: 8, textKey: "uk_4s", mode: backend },
-        { id: "small_5s_uk4", model: "small.st3", steps: 5, textKey: "uk_4s", mode: backend },
-        { id: "balanced_5s_uk4", model: "balanced.st3", steps: 5, textKey: "uk_4s", mode: backend },
-        { id: "compact_5s_uk10", model: "compact.st3", steps: 5, textKey: "uk_10s", mode: backend },
-        { id: "compact_5s_uk20", model: "compact.st3", steps: 5, textKey: "uk_20s", mode: backend },
-        { id: "compact_5s_float_uk4", model: "compact.st3", steps: 5, textKey: "uk_4s", mode: 0 },
-        { id: "balanced_5s_float_uk4", model: "balanced.st3", steps: 5, textKey: "uk_4s", mode: 0 },
-        { id: "int8_5s_float_uk4", model: "int8.st3", steps: 5, textKey: "uk_4s", mode: 0 },
-        { id: "compact_5s_stream_4sent", model: "compact.st3", steps: 5, textKey: "stream_4sent", mode: backend, stream: true },
+        { id: "compact_5s_uk4", model: "supertonic-3-compact.prk", steps: 5, textKey: "uk_4s", mode: backend },
+        { id: "compact_8s_uk4", model: "supertonic-3-compact.prk", steps: 8, textKey: "uk_4s", mode: backend },
+        { id: "small_5s_uk4", model: "supertonic-3-small.prk", steps: 5, textKey: "uk_4s", mode: backend },
+        { id: "balanced_5s_uk4", model: "supertonic-3-balanced.prk", steps: 5, textKey: "uk_4s", mode: backend },
+        { id: "compact_5s_uk10", model: "supertonic-3-compact.prk", steps: 5, textKey: "uk_10s", mode: backend },
+        { id: "compact_5s_uk20", model: "supertonic-3-compact.prk", steps: 5, textKey: "uk_20s", mode: backend },
+        { id: "compact_5s_float_uk4", model: "supertonic-3-compact.prk", steps: 5, textKey: "uk_4s", mode: 0 },
+        { id: "balanced_5s_float_uk4", model: "supertonic-3-balanced.prk", steps: 5, textKey: "uk_4s", mode: 0 },
+        { id: "int8_5s_float_uk4", model: "supertonic-3-int8.prk", steps: 5, textKey: "uk_4s", mode: 0 },
+        { id: "compact_5s_stream_4sent", model: "supertonic-3-compact.prk", steps: 5, textKey: "stream_4sent", mode: backend, stream: true },
     ];
 } else {
     throw new Error(`Unknown --suite ${matrixMode}`);

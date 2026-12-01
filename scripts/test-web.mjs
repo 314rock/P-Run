@@ -55,7 +55,7 @@ function serveChunks(t, chunks, headers = {}) {
     t.mock.method(globalThis, "fetch", async () => new Response(body, { headers }));
 }
 
-const source = { url: "https://example.test/model.st3" };
+const source = { url: "https://example.test/model.prk" };
 
 test("downloads uneven chunks into one allocation, including after memory growth", async (t) => {
     const { wasm, operations } = memoryModel();
@@ -94,7 +94,7 @@ for (const [chunks, error] of [[[[1]], /Incomplete model/], [[[1, 2, 3]], /excee
     });
 }
 
-test("initialization takes ownership even when ST3 parsing fails", async (t) => {
+test("initialization takes ownership even when PRK parsing fails", async (t) => {
     const { wasm, operations } = memoryModel();
     t.mock.method(wasm, "p_run_init_owned", () => 0);
     await assert.rejects(streamModel(wasm, new Blob(["bad"]), () => {}), /Could not read/);
@@ -102,7 +102,7 @@ test("initialization takes ownership even when ST3 parsing fails", async (t) => 
 });
 
 const serviceWorker = readFileSync(new URL("../web/sw.js", import.meta.url), "utf8");
-const modelUrl = "https://example.test/p-run/assets/compact.st3?v=test";
+const modelUrl = "https://example.test/p-run/assets/supertonic-3-compact.prk?v=test";
 
 function interceptModel(cache, fetch, requestUrl = modelUrl, modelBase) {
     let onFetch;
@@ -207,7 +207,7 @@ test("a cached model is served without a network fetch", { timeout: 3000 }, asyn
 
 test("a Hub model uses the same offline key as its Pages-hosted copy", { timeout: 3000 }, async (t) => {
     const modelBase = "https://huggingface.co/owner/model/resolve/0123456789012345678901234567890123456789/";
-    const downloadUrl = new URL("compact.st3?v=test", modelBase).href;
+    const downloadUrl = new URL("supertonic-3-compact.prk?v=test", modelBase).href;
     const data = Uint8Array.of(1, 2, 3);
     const disk = new Map();
     const cache = {
@@ -581,6 +581,10 @@ test("PROFILES, resolveProfile, SSR safety, and PRun.loadProfile work cleanly", 
         "small", "compact", "balanced", "int8", "fp32",
         "holos-quality", "holos-balanced", "holos-compact", "holos-small", "holos-mini", "holos-nano",
     ]);
+    assert.deepEqual(Object.values(PROFILES).filter(({ arch }) => arch === "supertonic-3").map(({ name }) => name), [
+        "Supertonic 3 Small", "Supertonic 3 Compact", "Supertonic 3 Balanced",
+        "Supertonic 3 INT8", "Supertonic 3 FP32",
+    ]);
     assert.equal(PROFILES.compact.file, "supertonic-3-compact.prk");
     assert.equal(PROFILES.compact.arch, "supertonic-3");
     assert.equal(PROFILES.compact.bytes, 81_901_696);
@@ -748,14 +752,14 @@ test("SDK streaming Cache Storage caches downloads without doubling RAM and reje
             }),
             { headers: { "Content-Length": "4" } },
         ));
-        const { response, cacheCommit } = await cachedModelFetch("https://example.test/trunc.st3", {
-            cacheKey: "https://example.test/trunc.st3",
+        const { response, cacheCommit } = await cachedModelFetch("https://example.test/trunc.prk", {
+            cacheKey: "https://example.test/trunc.prk",
             expectedBytes: 4,
         });
         assert.equal((await response.arrayBuffer()).byteLength, 2);
         assert.equal(await cacheCommit, false);
         const cache = await mockCaches.open("p-run-models-v1");
-        assert.equal(await cache.match("https://example.test/trunc.st3"), undefined);
+        assert.equal(await cache.match("https://example.test/trunc.prk"), undefined);
     } finally {
         globalThis.caches = origCaches;
     }
@@ -1361,7 +1365,7 @@ test("cancelling load during helper spawn waits for the token and releases the g
 
 test("Service Worker injects COOP/COEP/CORP isolation headers for navigation, shell, and Hub models", async (t) => {
     const modelBase = "https://huggingface.co/owner/model/resolve/0123456789012345678901234567890123456789/";
-    const downloadUrl = new URL("compact.st3?v=test", modelBase).href;
+    const downloadUrl = new URL("supertonic-3-compact.prk?v=test", modelBase).href;
     const disk = new Map();
     const cache = {
         async match(key) { return disk.has(key) ? new Response(disk.get(key)) : undefined; },
@@ -1387,7 +1391,7 @@ test("Service Worker injects COOP/COEP/CORP isolation headers for navigation, sh
     assert.equal(networkFetch.mock.callCount(), 1);
 });
 
-test("Service Worker caches unified PRK Supertonic 3 and HolosTTS URLs alongside legacy ST3", async (t) => {
+test("Service Worker caches PRK URLs for both Supertonic 3 and HolosTTS", async (t) => {
     const cases = [
         {
             downloadUrl: `${PROFILES.compact.url}?v=s3`,

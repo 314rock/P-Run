@@ -32,12 +32,6 @@ const modelPaths = new Map([
             [new URL(file, holosPrkBase).href, local],
         ];
     }),
-    // Legacy Supertonic 3 ST3 filenames preserved for backwards compatibility.
-    ...supertonicProfiles.flatMap((profile) => {
-        const file = `${profile}.st3`;
-        const local = url(`assets/${file}`);
-        return [[local, local], [new URL(file, modelBase).href, local]];
-    }),
 ]);
 const coreShell = new Set([
     "index.html", "styles.css", "demo.mjs", "p-run.mjs", "auto.mjs", "runtime.mjs",

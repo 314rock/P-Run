@@ -1,11 +1,9 @@
-"""Compile the public Supertonic 3 ONNX graphs into a legacy ST3 (.st3) package.
-
-For new releases in the unified PRK v1 (.prk) format, use `scripts/export_prk.py`
-(`st3-to-prk` for lossless ST3 -> PRK conversion or `holos` for HolosTTS).
-"""
+"""Compile the upstream Supertonic 3 ONNX graphs directly into a PRK v1 package."""
 
 import argparse
 from collections import Counter
+from io import BytesIO
+import math
 import json
 from pathlib import Path
 import struct
@@ -17,9 +15,14 @@ import onnx
 from onnx import helper, numpy_helper
 from onnx.reference import ReferenceEvaluator
 
+from export_prk import (
+    ARCH_SUPERTONIC_V3, KIND_F16 as F16, KIND_F32 as F32, KIND_I64 as I64,
+    KIND_NAMES, KIND_Q4 as Q4, KIND_Q8 as Q8, PRK_AUTHOR, SEC_AUTHOR,
+    SEC_MODEL_CONFIG, SEC_QUANT_META, SEC_SUPERTONIC_GRAPHS, SEC_TENSOR_DATA,
+    SEC_TENSOR_DIR, TENSOR_FLAG_K_PADDED_32, quantize_rows, write_prk_file,
+)
 from inspect_onnx import GRAPHS
 
-F32, I64, F16, Q4, Q8 = range(5)
 OPS = """
 Add BatchNormalization Cast Clip Concat ConstantOfShape Conv Cos Div Equal Erf
 Exp Expand Gather Gemm LayerNormalization MatMul Mul Pad PRelu Pow Reciprocal
@@ -28,64 +31,14 @@ Tile Transpose Unsqueeze Where PackedMatMul PackedGemm
 """.split()
 
 
-def quantize_rows(array, kind):
-    """Store blocks of 32 with a binary16 scale and signed 4-bit or 8-bit values."""
-    rows = array.reshape(array.shape[0], -1)
-    width = rows.shape[1]
-    blocks = np.pad(rows, ((0, 0), (0, -width % 32))).reshape(-1, 32)
-    if not np.isfinite(blocks).all():
-        raise ValueError("non-finite model weights")
-    if kind == Q4:
-        lo, hi = -8, 7
-        # Fit both signs because the range has one more negative code.
-        best_error = np.full(len(blocks), np.inf, dtype=np.float32)
-        scales = np.zeros(len(blocks), dtype="<f2")
-        values = np.zeros(blocks.shape, dtype=np.int8)
-        for initial in (-blocks.max(axis=1) / 8, -blocks.min(axis=1) / 8):
-            # All-positive or all-negative blocks still get a usable second candidate.
-            candidate = np.where(initial == 0, np.abs(blocks).max(axis=1) / 7, initial)
-            for attempt in range(3):
-                encoded_scale = candidate.astype("<f2")
-                if not np.isfinite(encoded_scale).all():
-                    raise ValueError("quantization scale exceeds binary16 range")
-                step = encoded_scale.astype(np.float32)
-                q = np.divide(blocks, step[:, None], out=np.zeros_like(blocks),
-                              where=step[:, None] != 0)
-                q = np.clip(np.rint(q), lo, hi)
-                error = np.square(blocks - step[:, None] * q).sum(axis=1)
-                better = error < best_error
-                best_error[better] = error[better]
-                scales[better] = encoded_scale[better]
-                values[better] = q[better].astype(np.int8)
-                if attempt < 2:
-                    numerator = (blocks * q).sum(axis=1)
-                    denominator = np.square(q).sum(axis=1)
-                    candidate = np.divide(numerator, denominator, out=step,
-                                          where=denominator != 0)
-        codes = (values + 8).astype(np.uint8)
-        values = codes[:, :16] | (codes[:, 16:] << 4)
-    else:
-        scales = (np.abs(blocks).max(axis=1) / 127).astype("<f2")
-        if not np.isfinite(scales).all():
-            raise ValueError("quantization scale exceeds binary16 range")
-        scale = scales.astype(np.float32)
-        quotients = np.divide(blocks, scale[:, None], out=np.zeros_like(blocks),
-                              where=scale[:, None] != 0)
-        values = np.clip(np.rint(quotients), -127, 127).astype(np.int8)
-    values = np.ascontiguousarray(values).view(np.uint8)
-    payload = np.empty((len(scales), values.shape[1] + 2), dtype=np.uint8)
-    payload[:, :2] = scales.view(np.uint8).reshape(-1, 2)
-    payload[:, 2:] = values
-    return payload.tobytes()
-
-
 class Writer:
-    def __init__(self, file):
-        self.file = file
+    def __init__(self, tensor_file):
+        self.file = BytesIO()
+        self.tensor_file = tensor_file
+        self.tensor_dir = bytearray(4)
         self.count = 0
         self.sizes = Counter()
-        file.write(b"TINYST3\0")
-        self.u32(1, 0)
+        self.kinds = Counter()
 
     def put(self, fmt, *values):
         self.file.write(struct.pack("<" + fmt, *values))
@@ -107,18 +60,31 @@ class Writer:
             kind = I64
         elif kind is None:
             kind = F32
+        rows, width = (array.shape[0], math.prod(array.shape[1:])) if array.ndim >= 2 else (1, array.size)
+        flags = 0
         if kind in (Q4, Q8):
-            data = quantize_rows(array, kind)
+            data, rows, padded_width = quantize_rows(array, kind)
+            if padded_width != width:
+                flags = TENSOR_FLAG_K_PADDED_32
+            width = padded_width
         else:
+            if array.ndim >= 2 and not array.size:
+                rows = width = 0
             with np.errstate(over="raise"):
                 data = array.astype({F32: "<f4", F16: "<f2", I64: "<i8"}[kind],
                                     copy=False).tobytes()
-        self.put("BB", kind, array.ndim)
-        self.u32(*array.shape, len(data))
-        self.file.write(bytes(-self.file.tell() % 64))
-        self.file.write(data)
-        self.sizes[kind] += len(data)
+
+        self.tensor_file.write(bytes(-self.tensor_file.tell() % 64))
+        offset = self.tensor_file.tell()
+        self.tensor_file.write(data)
         index = self.count
+        name = f"blob.{index}".encode("ascii")
+        self.tensor_dir += struct.pack("<H", len(name)) + name
+        self.tensor_dir += struct.pack("<BBH", kind, array.ndim, flags)
+        self.tensor_dir += struct.pack(f"<{array.ndim}I", *array.shape)
+        self.tensor_dir += struct.pack("<IIQQ", rows, width, offset, len(data))
+        self.sizes[kind] += len(data)
+        self.kinds[kind] += 1
         self.count += 1
         return index
 
@@ -137,11 +103,6 @@ class Writer:
         else:
             raise ValueError(f"unsupported attribute {name}: {value!r}")
 
-    def finish_tensors(self):
-        end = self.file.tell()
-        self.file.seek(12)
-        self.u32(self.count)
-        self.file.seek(end)
 
 
 def weight_kind(profile, graph, name, is_embedding, array):
@@ -285,14 +246,24 @@ def write_unicode(writer, path):
         writer.put("IB", code, rank)
 
 
-def export(assets, output, profile):
+def export(assets, output, profile, source_rev):
     onnx_dir = assets / "onnx"
     config = json.loads((onnx_dir / "tts.json").read_text(encoding="utf-8"))
     styles = sorted((assets / "voice_styles").glob("*.json"))
     if not styles:
         raise ValueError("voice_styles must contain at least one official voice JSON file")
+    audio = {
+        "sample_rate": config["ae"]["sample_rate"],
+        "hop": config["ae"]["base_chunk_size"],
+        "compression": config["ttl"]["chunk_compress_factor"],
+        "channels": config["ttl"]["latent_dim"],
+    }
+    if tuple(audio.values()) != (44100, 512, 6, 24):
+        raise ValueError(f"unexpected Supertonic 3 audio configuration {audio}")
+
+    output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=output.parent, prefix=output.name,
-                                     suffix=".part", delete=False) as file:
+                                     suffix=".data", delete=False) as file:
         temporary = Path(file.name)
     try:
         with temporary.open("wb") as file:
@@ -312,9 +283,8 @@ def export(assets, output, profile):
                     tensors.append(writer.tensor(np.asarray(data[key]["data"], dtype=np.float32)
                                                  .reshape(dims)))
                 voices.append((style.stem, *tensors))
-            writer.finish_tensors()
-            writer.u32(config["ae"]["sample_rate"], config["ae"]["base_chunk_size"],
-                       config["ttl"]["chunk_compress_factor"], config["ttl"]["latent_dim"])
+            struct.pack_into("<I", writer.tensor_dir, 0, writer.count)
+            writer.u32(*audio.values())
             for graph in graphs:
                 write_graph(writer, graph)
             writer.u32(len(voices))
@@ -322,7 +292,33 @@ def export(assets, output, profile):
                 writer.string(name)
                 writer.u32(ttl, dp)
             write_unicode(writer, onnx_dir / "unicode_indexer.json")
-        temporary.replace(output)
+        model_config = {
+            "arch": "supertonic-3",
+            **audio,
+            "profile": profile,
+            "source_model": "Supertone/supertonic-3",
+            "source_rev": source_rev,
+            "license": "bigscience-openrail-m",
+            "attribution": "Copyright (c) 2026 Supertone Inc. (original model and voice presets); packaged for P-Run in PRK v1.",
+        }
+        quant_meta = {
+            "profile": profile,
+            "source_repo": model_config["source_model"],
+            "source_rev": source_rev,
+            "license": model_config["license"],
+            "w4a8_capable": writer.kinds[Q4] > 0,
+            "bytes_by_kind": {KIND_NAMES[k]: v for k, v in sorted(writer.sizes.items())},
+            "tensors_by_kind": {KIND_NAMES[k]: v for k, v in sorted(writer.kinds.items())},
+        }
+        sections = [
+            (SEC_MODEL_CONFIG, json.dumps(model_config, separators=(",", ":")).encode()),
+            (SEC_QUANT_META, json.dumps(quant_meta, separators=(",", ":")).encode()),
+            (SEC_AUTHOR, PRK_AUTHOR),
+            (SEC_SUPERTONIC_GRAPHS, writer.file.getvalue()),
+            (SEC_TENSOR_DIR, bytes(writer.tensor_dir)),
+            (SEC_TENSOR_DATA, None),
+        ]
+        write_prk_file(output, ARCH_SUPERTONIC_V3, audio["sample_rate"], sections, temporary)
     finally:
         temporary.unlink(missing_ok=True)
     print(f"{output}: {output.stat().st_size / 2**20:.2f} MiB ({profile})")
@@ -337,8 +333,10 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--profile", choices=("balanced", "compact", "small", "int8", "fp32"),
                         default="compact")
+    parser.add_argument("--source-rev", default="724fb5abbf5502583fb520898d45929e62f02c0b",
+                        help="Upstream model revision recorded in PRK metadata")
     args = parser.parse_args()
-    export(args.assets, args.output, args.profile)
+    export(args.assets, args.output, args.profile, args.source_rev)
 
 
 if __name__ == "__main__":

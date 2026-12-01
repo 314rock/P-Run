@@ -34,7 +34,7 @@ function buildCacheHeaders(sourceHeaders, expectedBytes) {
 /**
  * Fetches a model URL with optional streaming Cache Storage write-through.
  * Uses a bounded 4 MiB queue for the background cache branch so slow disks or
- * quota errors never buffer the whole ST3 file in JS heap or block loading.
+ * quota errors never buffer the whole PRK file in JS heap or block loading.
  */
 export async function cachedModelFetch(
     url,

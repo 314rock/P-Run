@@ -22,7 +22,7 @@ class Report:
         self.blocks.append(("table",headers,rows))
 
     def markdown(self):
-        body = ["# tinyTTS Native CPU Comparative Benchmark v1\n"]
+        body = ["# P-Run Native CPU Comparative Benchmark v1\n"]
         for kind, *data in self.blocks:
             if kind == "h2":
                 body.append("## "+data[0])
@@ -106,7 +106,7 @@ def render(cfg, dataset, rows, root):
         ("Affinity",", ".join(f"{key}t {hex(value)}" for key,value in env["affinity"].items())),
         ("L3 domains",", ".join(env["l3_domain_masks"])),("Rust",env["rustc"]),("Python",env["python"]),
         ("NumPy",env["numpy"]),("ONNX Runtime",env["onnxruntime"]),("TTS provider","CPUExecutionProvider"),
-        ("tinyTTS revision",env["tinytts_commit"]),("Measurement started",env["utc"]),
+        ("P-Run revision",env["engine_commit"]),("Measurement started",env["utc"]),
     ]
     if "asr" in env:
         asr=env["asr"]
@@ -122,7 +122,7 @@ def render(cfg, dataset, rows, root):
               [[v["label"],f'{v["model_bytes"]:,}',amount(v["model_bytes"]/2**20,2),amount(v["runtime_bytes"]/2**20,2),
                 amount(v.get("runtime_support_bytes",0)/2**20,2),
                 amount(v["model_plus_runtime_bytes"]/2**20,2)] for v in model.values()])
-    doc.line("Model size includes four graphs, model metadata and M1 style for ONNX, or one complete ST3. Native artifacts count the Rust harness executable or the ORT binding and DLLs. The Python support column counts the installed CPython runtime, NumPy and ORT Python modules, excluding caches, tests, headers and documentation. System libraries are shared and excluded.")
+    doc.line("Model size includes four graphs, model metadata and M1 style for ONNX, or one complete model package. Native artifacts count the Rust harness executable or the ORT binding and DLLs. The Python support column counts the installed CPython runtime, NumPy and ORT Python modules, excluding caches, tests, headers and documentation. System libraries are shared and excluded.")
 
     for title,threads in (("Single-thread CPU Performance",1),("Four-thread CPU Performance",4)):
         doc.section(title)
@@ -184,7 +184,7 @@ def render(cfg, dataset, rows, root):
           amount(r["ttfa_median_ms"]) if r["ttfa_median_ms"] else "N/A",amount(r["median_ms"]),r["chunks"] or "N/A",
           amount(r["duration_s"],3),amount(r["rtf"],3),amount(r["peak_mib"],2)]
          for r in sorted(rows,key=lambda r:(r["steps"],r["model"],r["phase"])) if r["phase"].startswith("stream-")])
-    doc.line("Streaming uses tinyTTS W4A8 Asym on four threads. TTFA ends at the first PCM chunk. The tested ONNX batch API has no equivalent streaming measurement.")
+    doc.line("Streaming uses P-Run W4A8 Asym on four threads. TTFA ends at the first PCM chunk. The tested ONNX batch API has no equivalent streaming measurement.")
 
     doc.section("Audio Quality")
     score_groups = {mid:[q for q in clips if q["model"]==mid and q["phase"]=="main" and q["role"]=="main" and q["threads"]==4]
@@ -231,7 +231,7 @@ def render(cfg, dataset, rows, root):
     doc.section("Limitations")
     checks=read(root/"input-validation.json")
     count=sum(r["noise_bit_identical"] for r in checks)
-    trace_reference = "Original FP32 ONNX" if release else "tinyTTS FP32"
+    trace_reference = "Original FP32 ONNX" if release else "P-Run FP32"
     doc.line(f"{count}/{len(checks)} initial latent records matched bit for bit against {trace_reference}. See input-validation.json for any size or ordering differences.")
     doc.line("Measurements are from one CPU with a warm system file cache. Working-set peaks include the process runtime and memory allocations during synthesis. Automated audio metrics cover intelligibility and spectral differences. Voice naturalness requires listening.")
     if env.get("setup_overlap"):
@@ -256,7 +256,7 @@ def render(cfg, dataset, rows, root):
 
 HTML = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>tinyTTS CPU comparison</title>
+<title>P-Run CPU comparison</title>
 <style>
 :root{color:#141414;background:#fafafa;font:16px/1.55 system-ui,sans-serif;color-scheme:light}
 body{margin:0 auto;max-width:78rem;padding:clamp(1rem,4vw,3rem)}
@@ -266,7 +266,7 @@ table{border-collapse:collapse;width:100%;font-size:.85rem}td,th{text-align:left
 .bar{display:grid;grid-template-columns:minmax(9rem,20rem) minmax(4rem,1fr) 6rem;align-items:center;gap:.6rem;margin:.35rem 0}
 .track{background:#e6e6e6;height:.75rem}.fill{display:block;background:#222;height:100%}nav a{color:inherit;margin-right:1rem}
 </style></head><body>
-<header><h1>tinyTTS Native CPU Comparative Benchmark</h1><nav><a href="#interactive">Latency chart</a><a href="#players">A/B audio</a><a href="#reproduction">Reproduce</a></nav></header>
+<header><h1>P-Run Native CPU Comparative Benchmark</h1><nav><a href="#interactive">Latency chart</a><a href="#players">A/B audio</a><a href="#reproduction">Reproduce</a></nav></header>
 {{BODY}}
 <section id="interactive"><h2>Interactive latency chart</h2><div class="controls">
 <label>Threads <select id="threads"><option>1</option><option>4</option></select></label>

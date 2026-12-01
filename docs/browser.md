@@ -15,7 +15,7 @@ python -m http.server --bind 127.0.0.1 --directory web 8000
 
 The shared-memory builds rebuild Rust's standard library with `nightly-2026-11-29` and `rust-src`. For stable-only builds, install the `wasm32-unknown-unknown` target and pass `--no-threads`. For specialized single-architecture WASM builds, pass `--variant supertonic` or `--variant holos` (default is `universal`).
 
-Open the page and select **Local .prk / .st3** to load an existing model. For self-hosted profiles, place the `.prk` files under `web/assets/` and run `python scripts/web-models.py` to generate the catalogue. Use HTTPS for hosted Service Worker caching; localhost also works for development. [Local demo](http://127.0.0.1:8000/) · [Export instructions](quantization.md#export-or-convert-a-model)
+Open the page and select **Local .prk** to load an existing model. For self-hosted profiles, place the `.prk` files under `web/assets/` and run `python scripts/web-models.py` to generate the catalogue. Use HTTPS for hosted Service Worker caching; localhost also works for development. [Local demo](http://127.0.0.1:8000/) · [Export instructions](quantization.md#export-a-model)
 
 ## Use the SDK
 
