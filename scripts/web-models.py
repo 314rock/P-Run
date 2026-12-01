@@ -1,4 +1,4 @@
-"""Write or verify the metadata manifest for PRK v1 (and optional legacy ST3) demo models."""
+"""Write or verify a catalogue for locally hosted PRK demo models."""
 
 import argparse
 import hashlib
@@ -35,9 +35,9 @@ def main():
                         help="Directory containing supertonic-3-*.prk files (default: web/assets).")
     parser.add_argument("--holos-dir", type=Path, default=None,
                         help="Optional directory containing holostts-*.prk files (default: same as supertonic-dir).")
-    parser.add_argument("--supertonic-base-url", default="https://huggingface.co/Iam314rock/supertonic-3-prk/resolve/main/",
+    parser.add_argument("--supertonic-base-url", default="",
                         help="Base URL for Supertonic 3 PRK files (empty string omits url field).")
-    parser.add_argument("--holos-base-url", default="https://huggingface.co/Iam314rock/holostts-prk/resolve/main/",
+    parser.add_argument("--holos-base-url", default="",
                         help="Base URL for HolosTTS PRK files (empty string omits url field).")
     parser.add_argument("--out", type=Path, default=None,
                         help="Output models.json path (default: web/assets/models.json).")

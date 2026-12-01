@@ -4,11 +4,12 @@
 
 ### P-Run Standalone Release *(formerly TinyTTS)*
 
-- Launched **P-Run** (`314rock/p-run`, crate `p-run` / `p_run`, CLI `p-run`, C API `p_run_*`, npm `@314rock/p-run`) as a standalone zero-dependency Rust/WASM neural inference engine preserving the full development history of TinyTTS.
+- Introduced **P-Run** (`314rock/P-Run`, crate `p-run` / `p_run`, CLI `p-run`, C API `p_run_*`, browser package `@314rock/p-run`) as a standalone Rust/WASM inference engine derived from tinyTTS.
 - Unified all model weights under **PRK v1 (`.prk`)** (`ARCH_HOLOS_V1 = 1`, `ARCH_SUPERTONIC_V3 = 2`, exact 7-byte ASCII author tag `314rock` = `33 31 34 72 6F 63 6B`) while preserving full read compatibility with legacy `.st3` files (`TINYST3\0`).
 - Added modular Cargo feature builds (**Universal** default, **Supertonic-only**, **Holos-only**) producing WASM binaries down to **290.0 KiB** (Holos-only) and **615.0 KiB** (Universal).
 - Shipped native & WASM HolosTTS runtime (Ukrainian 24 kHz, 27 voices, built-in `ipa-uk` G2P, 6×16 AVX2 Float + W4A8/W8A7 AVX2 & WASM Relaxed SIMD integer decoder, 2-tap tiled upsampler, overlapping-window streaming): **14.50× real-time** on 8 CPU threads, **20.3× faster load**, **2.47× less RAM**, and **2.70× real-time** in 4-thread WASM.
 - Verified bit-exact tensor and PCM parity (`diff_bits = 0`, `max_abs = 0.0`) across all 5 Supertonic 3 ST3 → PRK profiles (`Float` and `W4A8`) and golden SIMD128 WASM PCM SHA-256 checks.
+- Pinned both Hugging Face model repositories and prepared GitHub Pages to verify and serve the full 11-profile catalogue.
 
 ---
 

@@ -2,7 +2,7 @@
   "engineRevision": "2e6c3d923577c3b597753c08f9769697eba472a1",
   "modelUrl": "https://huggingface.co/Iam314rock/supertonic-3-st3/resolve/8dd77ff5e6f4b57282f76c676cd70379b08f2fd5/compact.st3",
   "modelSha256": "6c2cdd24f4aed55ddf164b12255fccd501c903d28c74f3790090062bf68aaaa2",
-  "modelPrkUrl": "https://huggingface.co/Iam314rock/supertonic-3-prk/resolve/main/supertonic-3-compact.prk",
+  "modelPrkUrl": "https://huggingface.co/314rock/supertonic-3-prk/resolve/01b3645b77d22abbe96d25c3e6b66697326eca56/supertonic-3-compact.prk",
   "modelPrkSha256": "e2df8ba64eda4785d1c5e952183424fea23a1f95cc08f61207107f681a576c69",
   "text": "Привіт, світе! Сьогодні чудовий день.",
   "options": { "language": "uk", "voice": "M1", "steps": 8, "speed": 1.05, "seed": 42 },

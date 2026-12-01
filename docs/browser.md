@@ -1,6 +1,6 @@
 # Browser SDK (`@314rock/p-run`)
 
-P-Run runs synthesis in a Web Worker. Smart Auto selects a supported SIMD build and can attach helper Workers for two- or four-thread synthesis. Shared-memory builds require cross-origin isolation. The demo defaults to Supertonic 3 Compact, W4A8 Sym, and six denoising steps, and also supports HolosTTS Ukrainian `.prk` profiles. [Open the demo](https://314rock.github.io/p-run/)
+P-Run runs synthesis in a Web Worker. Smart Auto selects a supported SIMD build and can attach helper Workers for two- or four-thread synthesis. Shared-memory builds require cross-origin isolation. The demo defaults to Supertonic 3 Compact, W4A8 Sym, and six denoising steps, and also supports HolosTTS Ukrainian `.prk` profiles. HolosTTS uses Float on SIMD128 and supports integer execution on Relaxed SIMD. [Open the demo](https://314rock.github.io/P-Run/)
 
 ## Run the demo locally
 
@@ -81,4 +81,4 @@ Threaded builds need cross-origin isolation and `SharedArrayBuffer`. The demo's 
 
 Check third-party scripts, media, iframes, and model hosts against the embedder policy. Cross-origin resources need appropriate CORS or CORP headers, depending on how they are requested. COOP can break popup sign-in flows that use `window.opener`. For applications that need their existing embed or sign-in setup, use one synthesis thread. Smart Auto falls back to one thread if shared memory is unavailable.
 
-The Pages workflow builds the WASM modules, checks the model catalogue and license, smoke-tests profiles on both single-thread builds, and runs the pinned Compact PCM regression check. To deploy your own catalogue, set both `PRUN_HF_MODEL_REPO` (`owner/model`) and `PRUN_HF_MODEL_REVISION` (full commit SHA). With both unset, the workflow exports the pinned upstream models and serves them alongside the demo. [Pages workflow](../.github/workflows/pages.yml) · [Model notice](../web/model-notice.txt)
+For GitHub Pages, select **GitHub Actions** as the publishing source in the repository's Pages settings. The workflow downloads and verifies all 11 pinned PRK files, smoke-tests each on both single-thread builds, and runs the Compact PCM regression check. The site artifact contains the catalogue, six WASM modules, and demo files. The browser fetches the selected model from Hugging Face when requested. [Pages workflow](../.github/workflows/pages.yml) · [Model notice](../web/model-notice.txt)

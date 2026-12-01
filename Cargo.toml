@@ -5,8 +5,8 @@ edition = "2021"
 rust-version = "1.88"
 description = "Lightweight, dependency-free neural inference in Rust and WebAssembly"
 license = "Apache-2.0"
-repository = "https://github.com/314rock/p-run"
-homepage = "https://314rock.github.io/p-run/"
+repository = "https://github.com/314rock/P-Run"
+homepage = "https://314rock.github.io/P-Run/"
 
 [lib]
 name = "p_run"

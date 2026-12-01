@@ -6,12 +6,9 @@ const modelCache = prefix + "models-__PRUN_MODELS_SHA__";
 const url = (path) => new URL(path, scope).href;
 const index = url("index.html");
 const hostedModels = "__PRUN_MODEL_BASE__";
-const hostedHolosModels = "__PRUN_HOLOS_MODEL_BASE__";
 const modelBase = /^https?:\/\//.test(hostedModels) ? hostedModels : url("assets/");
-const holosModelBase = /^https?:\/\//.test(hostedHolosModels)
-    ? hostedHolosModels
-    : "https://huggingface.co/Iam314rock/holostts-prk/resolve/main/";
-const defaultSupertonicPrkBase = "https://huggingface.co/Iam314rock/supertonic-3-prk/resolve/main/";
+const supertonicPrkBase = "https://huggingface.co/314rock/supertonic-3-prk/resolve/01b3645b77d22abbe96d25c3e6b66697326eca56/";
+const holosPrkBase = "https://huggingface.co/314rock/holostts-prk/resolve/3b553a1d6e5661bd0ff96d9569c246a19f427d87/";
 const supertonicProfiles = ["small", "compact", "balanced", "int8", "fp32"];
 const holosProfiles = ["quality", "balanced", "compact", "small", "mini", "nano"];
 const modelPaths = new Map([
@@ -22,7 +19,7 @@ const modelPaths = new Map([
         return [
             [local, local],
             [new URL(file, modelBase).href, local],
-            [new URL(file, defaultSupertonicPrkBase).href, local],
+            [new URL(file, supertonicPrkBase).href, local],
         ];
     }),
     // HolosTTS PRK v1 profiles.
@@ -32,7 +29,7 @@ const modelPaths = new Map([
         return [
             [local, local],
             [new URL(file, modelBase).href, local],
-            [new URL(file, holosModelBase).href, local],
+            [new URL(file, holosPrkBase).href, local],
         ];
     }),
     // Legacy Supertonic 3 ST3 filenames preserved for backwards compatibility.
@@ -45,12 +42,14 @@ const modelPaths = new Map([
 const coreShell = new Set([
     "index.html", "styles.css", "demo.mjs", "p-run.mjs", "auto.mjs", "runtime.mjs",
     "segmenter.mjs", "player.mjs", "profiles.mjs", "cache.mjs", "worker.mjs", "wasm-worker.mjs",
-    "model-license.txt", "model-notice.txt", "assets/models.json",
+    "model-license.txt", "model-notice.txt", "ipa-uk-license.txt", "assets/models.json",
     "assets/p-run-simd128.wasm", "assets/p-run-relaxed-simd.wasm",
 ].map(url));
 const optionalShell = new Set([
     "assets/p-run-simd128-threads.wasm",
     "assets/p-run-relaxed-simd-threads.wasm",
+    "assets/p-run-relaxed-sdot.wasm",
+    "assets/p-run-relaxed-sdot-threads.wasm",
 ].map(url));
 
 function buildIsolatedHeaders(sourceHeaders) {

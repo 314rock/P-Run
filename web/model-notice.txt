@@ -12,12 +12,19 @@ Open RAIL-M License (Section III, paragraph 5 and Attachment A). The complete
 license is in model-license.txt.
 
 2. HolosTTS (holostts-*.prk)
-Copyright (c) patriotyk (original model, voice embeddings, and ipa-uk rules).
+Copyright (c) patriotyk (original model and voice embeddings).
 Source: https://huggingface.co/patriotyk/HolosTTS/tree/5d40fbaa99e55ebd3359a161bc86728ffdbd5c5f
 Modification: P-Run converts the MLX weights and 27 speaker embeddings into
 mixed-precision PRK v1 profiles (Quality, Balanced, Compact, Small, Mini, Nano).
-Supplied under the MIT License.
+Supplied under the MIT License. Model license:
+https://huggingface.co/314rock/holostts-prk/blob/3b553a1d6e5661bd0ff96d9569c246a19f427d87/LICENSE
 
-Each PRK v1 file embeds exact byte lengths and SHA-256 hashes listed in
-assets/models.json, together with the 7-byte ASCII packager tag `314rock`
-(33 31 34 72 6F 63 6B) in non-tensor PRK metadata.
+3. ipa-uk phonemizer port
+Copyright (c) 2022 lang-uk.
+Source: https://github.com/patriotyk/ipa-uk/tree/3faf05ec50fd4880965b6c76f8e479a4f82117f5
+Modification: P-Run ports the phonemizer to Rust. The original MIT license is
+included in ipa-uk-license.txt.
+
+The catalogue in assets/models.json records each PRK file's exact length and
+SHA-256. PRK files contain the 7-byte ASCII packager tag `314rock`
+(33 31 34 72 6F 63 6B) in non-tensor metadata.

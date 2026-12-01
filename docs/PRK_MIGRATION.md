@@ -1,6 +1,6 @@
 # PRK v1 Unification & Hugging Face Migration Guide
 
-This document describes the unified **PRK v1 (`.prk`)** model format, Cargo feature builds, and the exact checklist for migrating Hugging Face model repositories from legacy `.st3` to `.prk` without losing repository history, download statistics, or backwards compatibility.
+This document describes the unified PRK v1 model format, build variants, and published model revisions.
 
 ## 1. Binary Format (`PRK\0` v1.0)
 
@@ -24,7 +24,7 @@ One codebase, zero duplicated kernels:
 
 ## 3. Unified File Naming & Checksums
 
-### `Iam314rock/supertonic-3-prk` (renamed from `Iam314rock/supertonic-3-st3`)
+### `314rock/supertonic-3-prk`
 
 Converted losslessly from the existing `.st3` profiles with **zero re-quantization** and bit-exact tensor payload & PCM parity:
 
@@ -36,7 +36,7 @@ Converted losslessly from the existing `.st3` profiles with **zero re-quantizati
 | INT8 | `supertonic-3-int8.prk` | 133,939,328 | 127.73 | No | `8307b76041f06b692739fb8169f408e4cedba19a493dd2d06952d7cecad39ccc` |
 | FP32 | `supertonic-3-fp32.prk` | 397,594,624 | 379.18 | No | `b4b29bcd4c574177e1e07167adc5ea9d4e5e8ae2064b73fef8677ea22be1ab6b` |
 
-### `Iam314rock/holostts-prk` (new repository)
+### `314rock/holostts-prk`
 
 Six listening-verified Ukrainian HolosTTS profiles (All-Q4 excluded):
 
@@ -49,16 +49,13 @@ Six listening-verified Ukrainian HolosTTS profiles (All-Q4 excluded):
 | Mini | `holostts-mini.prk` | 110,734,656 | 105.60 | Yes | `a0376c21c1f711e2749ecd2cc97721b650cc3cf3d70f95f13c07bb26ee87132e` |
 | Nano | `holostts-nano.prk` | 98,151,744 | 93.60 | Yes | `ae74a44c80a23f3ccb6e63259daa3b9edfab147f8cbfa3d14d82ccd032fa3b01` |
 
-## 4. Hugging Face Migration Procedure (Run When Ready to Publish)
+## 4. Published Model Revisions
 
-Local staged release directories are prepared under `.local/hf-prk-staging/supertonic-3-prk` and `.local/hf-prk-staging/holostts-prk` (including `LICENSE`, `NOTICE`, `README.md`, `models.json`, and all verified `.prk` files).
+| Model repository | Revision |
+| --- | --- |
+| [Supertonic 3 PRK](https://huggingface.co/314rock/supertonic-3-prk/tree/01b3645b77d22abbe96d25c3e6b66697326eca56) | `01b3645b77d22abbe96d25c3e6b66697326eca56` |
+| [HolosTTS PRK](https://huggingface.co/314rock/holostts-prk/tree/3b553a1d6e5661bd0ff96d9569c246a19f427d87) | `3b553a1d6e5661bd0ff96d9569c246a19f427d87` |
 
-1. **Rename `Iam314rock/supertonic-3-st3` → `Iam314rock/supertonic-3-prk`** via Hugging Face Hub Settings (or `hf repo move Iam314rock/supertonic-3-st3 Iam314rock/supertonic-3-prk`):
-   - Preserves git commit history, likes, download counts, and automatic HTTP redirects from old `supertonic-3-st3` URLs (including commit-pinned `.st3` links at `8dd77ff5e6f4b57282f76c676cd70379b08f2fd5`).
-2. **Upload Supertonic 3 PRK release** from `.local/hf-prk-staging/supertonic-3-prk`:
-   - Upload `supertonic-3-{small,compact,balanced,int8,fp32}.prk`, `models.json`, `README.md`, `LICENSE`, `NOTICE`.
-   - Old `.st3` blobs remain accessible in git history under commit `8dd77ff5e6f4b57282f76c676cd70379b08f2fd5` (or optionally kept in `main` for a deprecation window).
-3. **Create & upload `Iam314rock/holostts-prk`** from `.local/hf-prk-staging/holostts-prk`:
-   - Upload `holostts-{quality,balanced,compact,small,mini,nano}.prk`, `models.json`, `README.md`, `LICENSE`, `NOTICE`.
-4. **Pin release commit SHAs**:
-   - Record the 40-char commit SHAs of both repositories and update `MODEL_REVISION` and `HOLOS_MODEL_REVISION` in `web/profiles.mjs` (plus `PRUN_HF_MODEL_REPO=Iam314rock/supertonic-3-prk` and `PRUN_HF_MODEL_REVISION=<sha>` in GitHub Pages repo variables).
+The SDK pins these revisions. The Pages workflow verifies the downloaded sizes and SHA-256 digests and derives the site catalogue from the same SDK profiles. When publishing a future model revision, update the affected URLs and digests in the SDK, service worker, and documentation together. [SDK profiles](../web/profiles.mjs) · [Service worker](../web/sw.js)
+
+Legacy Supertonic 3 weights remain available for tinyTTS releases and ST3 compatibility checks. [Legacy ST3 revision](https://huggingface.co/Iam314rock/supertonic-3-st3/tree/8dd77ff5e6f4b57282f76c676cd70379b08f2fd5)

@@ -1,10 +1,10 @@
 # Contributing
 
-Use stable Rust 1.88 or later for native builds, Python 3 for the build scripts, and Node.js 22 for the WASM and SDK tests. P-Run has zero third-party Rust dependencies. Keep downloaded weights, generated WASM, and local benchmark output out of commits. The three short listening examples live under `docs/audio/`. [Supertonic 3 PRK weights](https://huggingface.co/Iam314rock/supertonic-3-prk) · [HolosTTS PRK weights](https://huggingface.co/Iam314rock/holostts-prk)
+Use stable Rust 1.88 or later for native builds, Python 3 for the build scripts, and Node.js 22 for the WASM and SDK tests. P-Run has zero third-party Rust dependencies. Keep downloaded weights, generated WASM, and local benchmark output out of commits. The three short listening examples live under `docs/audio/`. [Supertonic 3 PRK weights](https://huggingface.co/314rock/supertonic-3-prk) · [HolosTTS PRK weights](https://huggingface.co/314rock/holostts-prk)
 
 ## Local checks
 
-From the repository root, run the native and browser checks below. The second Rust command uses a real Compact `.prk` or `.st3` model.
+From the repository root, run the native and browser checks below. The ignored model tests use a real Compact `.prk` or `.st3` file.
 
 ```sh
 cargo test --locked --release

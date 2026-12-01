@@ -1,10 +1,9 @@
-export const MODEL_REPO = "Iam314rock/supertonic-3-prk";
-// Pin the 40-character Hugging Face commit SHA here once published (see docs/PRK_MIGRATION.md).
-export const MODEL_REVISION = "main";
+export const MODEL_REPO = "314rock/supertonic-3-prk";
+export const MODEL_REVISION = "01b3645b77d22abbe96d25c3e6b66697326eca56";
 export const DEFAULT_MODEL_BASE_URL = `https://huggingface.co/${MODEL_REPO}/resolve/${MODEL_REVISION}/`;
 
-export const HOLOS_MODEL_REPO = "Iam314rock/holostts-prk";
-export const HOLOS_MODEL_REVISION = "main";
+export const HOLOS_MODEL_REPO = "314rock/holostts-prk";
+export const HOLOS_MODEL_REVISION = "3b553a1d6e5661bd0ff96d9569c246a19f427d87";
 export const DEFAULT_HOLOS_MODEL_BASE_URL = `https://huggingface.co/${HOLOS_MODEL_REPO}/resolve/${HOLOS_MODEL_REVISION}/`;
 
 function defineProfile(id, arch, name, file, bytes, sha256, w4a8, baseUrl) {

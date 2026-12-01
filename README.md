@@ -4,7 +4,7 @@
 
 P-Run is a lightweight, dependency-free neural inference engine in Rust and WebAssembly. Built around the unified **PRK v1 (`.prk`)** container (with full legacy `.st3` read compatibility), it ships today with production local TTS runtimes for **Supertonic 3** (31 languages, 10 voices, 44.1 kHz) and **HolosTTS** (Ukrainian, 27 voices, 24 kHz, built-in `ipa-uk` G2P) — running entirely on CPU or in the browser with zero cloud calls.
 
-[Live demo](https://314rock.github.io/p-run/) · [Releases](https://github.com/314rock/p-run/releases) · [Supertonic 3 `.prk`](https://huggingface.co/Iam314rock/supertonic-3-prk) · [HolosTTS `.prk`](https://huggingface.co/Iam314rock/holostts-prk) · [PRK migration guide](docs/PRK_MIGRATION.md)
+[Live demo](https://314rock.github.io/P-Run/) · [Releases](https://github.com/314rock/P-Run/releases) · [Supertonic 3 `.prk`](https://huggingface.co/314rock/supertonic-3-prk) · [HolosTTS `.prk`](https://huggingface.co/314rock/holostts-prk) · [PRK migration guide](docs/PRK_MIGRATION.md)
 
 ## Highlights
 
@@ -127,15 +127,15 @@ W4A8 accelerates eligible layers and can change pronunciation, timing, or prosod
 Requires stable Rust 1.88+.
 
 ```sh
-git clone https://github.com/314rock/p-run.git
-cd p-run
+git clone https://github.com/314rock/P-Run.git
+cd P-Run
 
 # Supertonic 3 (multilingual, 44.1 kHz)
-curl -fL -o supertonic-3-compact.prk "https://huggingface.co/Iam314rock/supertonic-3-prk/resolve/main/supertonic-3-compact.prk"
+curl -fL -o supertonic-3-compact.prk "https://huggingface.co/314rock/supertonic-3-prk/resolve/01b3645b77d22abbe96d25c3e6b66697326eca56/supertonic-3-compact.prk"
 cargo run --release -- supertonic-3-compact.prk en M1 speech.wav "Hello from P-Run." --threads 4 --backend integer
 
 # HolosTTS (Ukrainian, 24 kHz, built-in ipa-uk G2P)
-curl -fL -o holostts-compact.prk "https://huggingface.co/Iam314rock/holostts-prk/resolve/main/holostts-compact.prk"
+curl -fL -o holostts-compact.prk "https://huggingface.co/314rock/holostts-prk/resolve/3b553a1d6e5661bd0ff96d9569c246a19f427d87/holostts-compact.prk"
 cargo run --release -- holostts-compact.prk uk Speaker_84 uk.wav "Привіт із P-Run!" --threads 4 --backend integer
 
 # Inspect PRK metadata (architecture, voices, 314rock author tag)
@@ -195,7 +195,7 @@ await player.play(stream);
 
 All models ship in the **PRK v1 (`.prk`)** container (64-byte-aligned sections, exact 7-byte ASCII packager tag `314rock` = `33 31 34 72 6F 63 6B` in non-tensor metadata, original upstream licenses preserved). Legacy `.st3` files remain directly readable.
 
-### Supertonic 3 (`Iam314rock/supertonic-3-prk` · 31 languages · 10 voices · 44.1 kHz)
+### Supertonic 3 (`314rock/supertonic-3-prk` · 31 languages · 10 voices · 44.1 kHz)
 
 | Profile | File | Size | Compute modes |
 | --- | --- | ---: | --- |
@@ -205,7 +205,9 @@ All models ship in the **PRK v1 (`.prk`)** container (64-byte-aligned sections, 
 | INT8 | `supertonic-3-int8.prk` | 127.73 MiB | Float |
 | FP32 | `supertonic-3-fp32.prk` | 379.18 MiB | Float |
 
-### HolosTTS (`Iam314rock/holostts-prk` · Ukrainian · 27 voices · 24 kHz)
+### HolosTTS (`314rock/holostts-prk` · Ukrainian · 27 voices · 24 kHz)
+
+In the browser, HolosTTS integer execution requires Relaxed SIMD. SIMD128 uses Float.
 
 | Profile | File | Size | Compute modes |
 | --- | --- | ---: | --- |
@@ -243,4 +245,4 @@ All models ship in the **PRK v1 (`.prk`)** container (64-byte-aligned sections, 
 
 ## License
 
-The P-Run engine, CLI, C API, and `@314rock/p-run` browser SDK are licensed under the [Apache License 2.0](LICENSE). Upstream Supertonic 3 weights and voice presets from Supertone Inc. are supplied under [BigScience Open RAIL-M](web/model-license.txt). Upstream HolosTTS weights (`patriotyk/HolosTTS`) are supplied under the MIT License. [Model provenance and notices](web/model-notice.txt)
+The P-Run engine, CLI, C API, and browser SDK use Apache 2.0. Supertonic 3 weights and voice presets use BigScience OpenRAIL-M. HolosTTS weights and the ported `ipa-uk` phonemizer retain their respective MIT notices. [Engine license](LICENSE) · [Supertonic 3 model license](web/model-license.txt) · [Model provenance](web/model-notice.txt) · [ipa-uk license](web/ipa-uk-license.txt)

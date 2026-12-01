@@ -798,7 +798,9 @@ export class Runtime {
                 this.#wasm.p_run_free_bytes(buf, cap);
             }
         }
-        const supportedModes = supportsW4a8 ? ["float", "w4a8-asym", "w4a8-sym"] : ["float"];
+        // The Holos integer kernels compile only with Relaxed SIMD on WASM.
+        const integerAvailable = supportsW4a8 && !(architecture === "holos-v1" && this.#simd === "simd128");
+        const supportedModes = integerAvailable ? ["float", "w4a8-asym", "w4a8-sym"] : ["float"];
         const initialMode = config.initialMode && supportedModes.includes(config.initialMode)
             ? config.initialMode
             : "float";

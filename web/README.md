@@ -4,4 +4,4 @@ Zero-dependency browser SDK for **P-Run** — local neural inference in WebAssem
 
 Build the WASM modules from the repository root with `python scripts/build-web.py` (or `--variant supertonic` / `--variant holos` for single-architecture builds). Serve the SDK with its `assets/` directory. Use `PRun.loadProfile()` to load a PRK model (`compact`, `holos-compact`, etc.), then pass `synthesizeStream()` to `AudioStreamPlayer`.
 
-[Source and SDK documentation](https://github.com/314rock/p-run) · [Live demo](https://314rock.github.io/p-run/)
+[Source and SDK documentation](https://github.com/314rock/P-Run) · [Live demo](https://314rock.github.io/P-Run/)

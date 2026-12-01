@@ -13,8 +13,8 @@ runs:
         elif [[ -f "web/assets/compact.st3" ]] && printf '%s  %s\n' "$expected_st3" "web/assets/compact.st3" | sha256sum --check --status; then
           model=web/assets/compact.st3
         else
-          model="$RUNNER_TEMP/p-run-pcm-compact.st3"
-          url=$(node -p 'require("./" + process.argv[1]).modelUrl' "$fixture")
+          model="$RUNNER_TEMP/p-run-pcm-compact.prk"
+          url=$(node -p 'require("./" + process.argv[1]).modelPrkUrl' "$fixture")
           curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$model" "$url"
         fi
         PRUN_PCM_MODEL="$model" node --test scripts/test-wasm-pcm.mjs

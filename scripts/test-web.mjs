@@ -1390,11 +1390,11 @@ test("Service Worker injects COOP/COEP/CORP isolation headers for navigation, sh
 test("Service Worker caches unified PRK Supertonic 3 and HolosTTS URLs alongside legacy ST3", async (t) => {
     const cases = [
         {
-            downloadUrl: "https://huggingface.co/Iam314rock/supertonic-3-prk/resolve/main/supertonic-3-compact.prk?v=s3",
+            downloadUrl: `${PROFILES.compact.url}?v=s3`,
             expectedKey: "https://example.test/p-run/assets/supertonic-3-compact.prk?v=s3",
         },
         {
-            downloadUrl: "https://huggingface.co/Iam314rock/holostts-prk/resolve/main/holostts-compact.prk?v=hl",
+            downloadUrl: `${PROFILES["holos-compact"].url}?v=hl`,
             expectedKey: "https://example.test/p-run/assets/holostts-compact.prk?v=hl",
         },
     ];
@@ -1457,19 +1457,30 @@ test("Runtime.load exposes PRK architecture, exact 314rock author tag, and voice
     t.mock.method(globalThis, "fetch", async () => new Response(new Uint8Array([0]), {
         headers: { "Content-Type": "application/wasm" },
     }));
-    const runtime = new Runtime();
-    const loaded = await runtime.load(
-        new Blob([Uint8Array.of(1, 2, 3)]),
-        { simd: "simd128", urls: { simd128: "https://example.test/p-run-simd128.wasm" } },
-        () => {},
-    );
-    assert.deepEqual(loaded.capabilities, {
-        sampleRate: 24000,
-        supportedModes: ["float", "w4a8-asym", "w4a8-sym"],
-        voices: ["Speaker_0", "Speaker_1"],
-        architecture: "holos-v1",
-        author: "314rock",
-        simd: "simd128",
-        streaming: true,
-    });
+    for (const [simd, supportedModes] of [
+        ["simd128", ["float"]],
+        ["relaxed-simd", ["float", "w4a8-asym", "w4a8-sym"]],
+    ]) {
+        const runtime = new Runtime();
+        const loaded = await runtime.load(
+            new Blob([Uint8Array.of(1, 2, 3)]),
+            {
+                simd,
+                threads: 1,
+                autoTune: "off",
+                hostCapabilities: { simd128: true, relaxedSimd: true },
+                urls: { [simd]: `https://example.test/p-run-${simd}.wasm` },
+            },
+            () => {},
+        );
+        assert.deepEqual(loaded.capabilities, {
+            sampleRate: 24000,
+            supportedModes,
+            voices: ["Speaker_0", "Speaker_1"],
+            architecture: "holos-v1",
+            author: "314rock",
+            simd,
+            streaming: true,
+        });
+    }
 });

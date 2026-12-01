@@ -38,6 +38,7 @@
     "assets/p-run-relaxed-sdot-threads.wasm",
     "model-license.txt",
     "model-notice.txt",
+    "ipa-uk-license.txt",
     "README.md"
   ],
   "keywords": [
@@ -55,8 +56,8 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/314rock/p-run.git",
+    "url": "https://github.com/314rock/P-Run.git",
     "directory": "web"
   },
-  "homepage": "https://314rock.github.io/p-run/"
+  "homepage": "https://314rock.github.io/P-Run/"
 }
