@@ -1,0 +1,30 @@
+{
+  "original_root": ".local/assets",
+  "original_revision": "724fb5abbf5502583fb520898d45929e62f02c0b",
+  "robbiemed_root": ".local/robbiemed",
+  "robbiemed_revision": "38303b5434210a3bbd1fa287ffce287e10a943b0",
+  "robbiemed_hashes": {
+    "text_encoder.onnx": "d32a22d345ecbc288b5fc121ad0aa27bd4708f9617b6c7372410836f6e02db71",
+    "vector_estimator.onnx": "9c6408bdf36ef1fa534a93baac7f828c0abb5b1b87b792153497603fcf0f5763"
+  },
+  "st3_root": "web/assets",
+  "st3_revision": "8dd77ff5e6f4b57282f76c676cd70379b08f2fd5",
+  "st3_hashes": {
+    "small": "1bcd435803c1c9d806a2dfc6799d6fbac0a928b9dca7435d141b45d8f62afafc",
+    "compact": "6c2cdd24f4aed55ddf164b12255fccd501c903d28c74f3790090062bf68aaaa2",
+    "balanced": "48c2a613749e455e9b0eb45819b4e98b7ccba110ef8dee8644860520d6283abf",
+    "int8": "51fdc5ead8ddcff7eae97645b615581c613fb2cdb5d3246090dc2c2d7f0084a8",
+    "fp32": "1ebb1e03e9205c94479fc9dd6888d74dc6025543d20ba8dde3c55e44aa5fbc89"
+  },
+  "voice": "M1",
+  "speed": 1.05,
+  "seed": 42,
+  "threads": [1, 4],
+  "warmup": 2,
+  "runs": 5,
+  "retry_cv": 0.10,
+  "asr_model": ".local/whisper-large-v3",
+  "asr_repository": "Systran/faster-whisper-large-v3",
+  "asr_revision": "edaa852ec7e145841d8ffdb056a99866b5f0a478",
+  "asr_model_sha256": "69f74147e3334731bc3a76048724833325d2ec74642fb52620eda87352e3d4f1"
+}

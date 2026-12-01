@@ -1,0 +1,7 @@
+/.local/
+/target/
+/web/assets/
+__pycache__/
+*.st3
+*.wav
+!/docs/audio/*.wav

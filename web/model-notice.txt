@@ -1,0 +1,23 @@
+P-Run distributes unified PRK v1 (.prk) model weights derived from the
+following upstream models. Original licenses and attributions are preserved.
+
+1. Supertonic 3 (supertonic-3-*.prk, and legacy *.st3)
+Copyright (c) 2026 Supertone Inc. (original model and voice presets).
+Source: https://huggingface.co/Supertone/supertonic-3/tree/724fb5abbf5502583fb520898d45929e62f02c0b
+Modification: P-Run packages the ONNX inference graphs and voice presets into
+PRK v1 (and supports legacy ST3). Small, Compact, Balanced and INT8 quantize or
+narrow selected weights; FP32 preserves floating-point weight precision. The
+profiles are derived from the original model and supplied under the BigScience
+Open RAIL-M License (Section III, paragraph 5 and Attachment A). The complete
+license is in model-license.txt.
+
+2. HolosTTS (holostts-*.prk)
+Copyright (c) patriotyk (original model, voice embeddings, and ipa-uk rules).
+Source: https://huggingface.co/patriotyk/HolosTTS/tree/5d40fbaa99e55ebd3359a161bc86728ffdbd5c5f
+Modification: P-Run converts the MLX weights and 27 speaker embeddings into
+mixed-precision PRK v1 profiles (Quality, Balanced, Compact, Small, Mini, Nano).
+Supplied under the MIT License.
+
+Each PRK v1 file embeds exact byte lengths and SHA-256 hashes listed in
+assets/models.json, together with the 7-byte ASCII packager tag `314rock`
+(33 31 34 72 6F 63 6B) in non-tensor PRK metadata.
