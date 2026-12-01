@@ -4,6 +4,6 @@ The active supported line is the latest alpha release of **P-Run**. Use PRK (`.p
 
 ## Reporting a vulnerability
 
-If you already have a private channel to a maintainer, use it. GitHub private reporting may be unavailable prior to public release. You can open a [GitHub issue](https://github.com/314rock/p-run/issues/new) titled **Private security contact requested**. Share technical details, model files, or reproduction inputs only after a maintainer establishes a private channel.
+If you already have a private channel to a maintainer, use it. GitHub private reporting may be unavailable prior to public release. You can open a [GitHub issue](https://github.com/314rock/P-Run/issues/new) titled **Private security contact requested**. Share technical details, model files, or reproduction inputs only after a maintainer establishes a private channel.
 
 Include the affected revision, platform, runtime mode, and model provenance in the private report. Keep user text and other sensitive inputs out of the reproduction.
