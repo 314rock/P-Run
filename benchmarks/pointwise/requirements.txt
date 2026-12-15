@@ -1,0 +1,9 @@
+ai-edge-litert==2.4.1
+backports.strenum==1.2.8
+colorama==0.4.6
+flatbuffers==25.12.19
+numpy==2.5.5
+protobuf==7.36.2
+ml-dtypes==0.7.0
+tqdm==4.70.1
+typing-extensions==4.16.0

@@ -1,0 +1,86 @@
+{
+  "build": "llama.cpp b13071, commit 309dc34, ggml-cpu-haswell.dll",
+  "dll_sha256": "97f8956f6464373994602d1de22e80f2ec1e4876f1100cff383b15d7ae5216b3",
+  "threads": 4,
+  "affinity": "0x55",
+  "rows": 114,
+  "cases": {
+    "expand-q4_0": {
+      "isa": {
+        "base": 140714822991872,
+        "avx2": true,
+        "avx512": false,
+        "main_tid": 15664
+      },
+      "total_samples_in_dll": 6273,
+      "counts": {
+        "ggml_gemm_q4_0_8x8_q8_0": 5902,
+        "ggml_gemv_q4_0_8x8_q8_0": 131,
+        "ggml_quantize_mat_q8_0_4x8": 106,
+        "quantize_row_q8_0": 1,
+        "ggml_vec_dot_q4_0_q8_0": 0,
+        "ordinary_CPU_control_hot_kernel_unlabeled": 0
+      }
+    },
+    "reduce-q4_0": {
+      "isa": {
+        "base": 140714822991872,
+        "avx2": true,
+        "avx512": false,
+        "main_tid": 10392
+      },
+      "total_samples_in_dll": 6216,
+      "counts": {
+        "ggml_gemm_q4_0_8x8_q8_0": 5924,
+        "ggml_gemv_q4_0_8x8_q8_0": 128,
+        "ggml_quantize_mat_q8_0_4x8": 115,
+        "quantize_row_q8_0": 0,
+        "ggml_vec_dot_q4_0_q8_0": 0,
+        "ordinary_CPU_control_hot_kernel_unlabeled": 0
+      }
+    },
+    "expand-control": {
+      "isa": {
+        "base": 140714952818688,
+        "avx2": true,
+        "avx512": false,
+        "main_tid": 18704
+      },
+      "total_samples_in_dll": 6297,
+      "counts": {
+        "ggml_gemm_q4_0_8x8_q8_0": 0,
+        "ggml_gemv_q4_0_8x8_q8_0": 0,
+        "ggml_quantize_mat_q8_0_4x8": 0,
+        "quantize_row_q8_0": 135,
+        "ggml_vec_dot_q4_0_q8_0": 0,
+        "ordinary_CPU_control_hot_kernel_unlabeled": 6088
+      }
+    }
+  },
+  "functions": {
+    "ggml_gemm_q4_0_8x8_q8_0": {
+      "rva_start": "0x139da0",
+      "rva_end_exclusive": "0x13b57e"
+    },
+    "ggml_gemv_q4_0_8x8_q8_0": {
+      "rva_start": "0x137ad0",
+      "rva_end_exclusive": "0x137f8e"
+    },
+    "ggml_quantize_mat_q8_0_4x8": {
+      "rva_start": "0x136a50",
+      "rva_end_exclusive": "0x136f13"
+    },
+    "quantize_row_q8_0": {
+      "rva_start": "0x131800",
+      "rva_end_exclusive": "0x131956"
+    },
+    "ggml_vec_dot_q4_0_q8_0": {
+      "rva_start": "0x132080",
+      "rva_end_exclusive": "0x132284"
+    },
+    "ordinary_CPU_control_hot_kernel_unlabeled": {
+      "rva_start": "0x1277b0",
+      "rva_end_exclusive": "0x127e35"
+    }
+  }
+}

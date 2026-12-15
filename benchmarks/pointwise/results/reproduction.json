@@ -1,0 +1,264 @@
+{
+  "method": "Fresh archive of tracked P-Run sources, with only this benchmark package overlaid; isolated PyPI environment and new downloads from the pinned upstream URLs.",
+  "prun_source_revision": "3adce182e15a9bc66a62fcdc659ac727ec6f909c778aacde1de7531b21bd1d13",
+  "timing_samples": 720,
+  "packages_match_archive": true,
+  "captured_fp32_fixtures_match_archive_byte_for_byte": true,
+  "relative_rmse_matches_archive_exactly_in_all_series": true,
+  "protocol": {
+    "threads": 4,
+    "affinity": "0x55",
+    "batch": 2,
+    "frames_per_batch": 57,
+    "warmup": 5,
+    "measured_per_series": 20,
+    "series": 3,
+    "steps": 8,
+    "seed": 42,
+    "speed": 1.05,
+    "graph": "main_blocks.0/convnext.1",
+    "language": "uk",
+    "voice": "M1",
+    "text": "Привіт, світе! Сьогодні чудовий день.",
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.13.13",
+    "ggml_release": "b13071",
+    "ggml_dll_sha256": "97f8956f6464373994602d1de22e80f2ec1e4876f1100cff383b15d7ae5216b3",
+    "litert": "2.4.1",
+    "numpy": "2.5.5",
+    "flatbuffers": "25.12.19",
+    "rustc": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
+    "model_revision": "01b3645b77d22abbe96d25c3e6b66697326eca56",
+    "packages": {
+      "supertonic-3-fp32.prk": "b4b29bcd4c574177e1e07167adc5ea9d4e5e8ae2064b73fef8677ea22be1ab6b",
+      "supertonic-3-compact.prk": "e2df8ba64eda4785d1c5e952183424fea23a1f95cc08f61207107f681a576c69",
+      "llama-b13071.zip": "4068644568c0bbb3c108a3e7ae07914f3a85a059f55c7022537c7817883c42a9"
+    },
+    "fixture_sha256": {
+      "expand-bias.f32": "4598f513ad9cdc824e82e7955a6f6471521e4b5cccd6f9c0ba21c4b480b2d395",
+      "expand-weight.f32": "a730667a003c17cd62f16166895d8e97b44cc098dbc2709298e0b761f7b74f6a",
+      "expand-x.f32": "4b57df79c3c0b5943fb94d612d273119b25c7cd80585281916ccc2db9b0d3fc4",
+      "reduce-bias.f32": "d08d4af3e75eab8d81de9beb2fa8e57d72910bc4bd5f7623578a53e39ba349b8",
+      "reduce-weight.f32": "69716a1f3af5a8687d3435d1514aa1139d337ebd4000648456507d1e546588db",
+      "reduce-x.f32": "763964d353f43b79f44a54d3a9748936441d656cf62e47090f6c51861d2d2283"
+    }
+  },
+  "clean_run_summary": [
+    {
+      "backend": "P-Run",
+      "mode": "fp32",
+      "batch": 2,
+      "frames": 57,
+      "cin": 512,
+      "cout": 2048,
+      "relative_rmse_pct": 3.19196881321682e-05,
+      "max_abs": 7.384277347810553e-06,
+      "median_ms": 0.49150000000000005,
+      "series_medians_ms": [
+        0.49230000000000007,
+        0.49150000000000005,
+        0.4905
+      ]
+    },
+    {
+      "backend": "P-Run",
+      "mode": "fp32",
+      "batch": 2,
+      "frames": 57,
+      "cin": 2048,
+      "cout": 512,
+      "relative_rmse_pct": 7.37255358299579e-05,
+      "max_abs": 8.081674707227648e-06,
+      "median_ms": 0.5322500000000001,
+      "series_medians_ms": [
+        0.5364,
+        0.5322500000000001,
+        0.5307
+      ]
+    },
+    {
+      "backend": "GGML",
+      "mode": "fp32",
+      "batch": 2,
+      "frames": 57,
+      "cin": 512,
+      "cout": 2048,
+      "relative_rmse_pct": 8.21412779676226e-06,
+      "max_abs": 1.1634621879252904e-06,
+      "median_ms": 0.55075,
+      "series_medians_ms": [
+        0.5386500000000001,
+        0.5566500000000001,
+        0.55075
+      ]
+    },
+    {
+      "backend": "GGML",
+      "mode": "fp32",
+      "batch": 2,
+      "frames": 57,
+      "cin": 2048,
+      "cout": 512,
+      "relative_rmse_pct": 2.099040899439515e-05,
+      "max_abs": 1.676572206843474e-06,
+      "median_ms": 0.595,
+      "series_medians_ms": [
+        0.58745,
+        0.60805,
+        0.595
+      ]
+    },
+    {
+      "backend": "XNNPACK",
+      "mode": "fp32",
+      "batch": 2,
+      "frames": 57,
+      "cin": 512,
+      "cout": 2048,
+      "relative_rmse_pct": 3.4077959096834835e-05,
+      "max_abs": 6.430603031404303e-06,
+      "median_ms": 1.18495,
+      "series_medians_ms": [
+        1.1841,
+        1.1853,
+        1.18495
+      ]
+    },
+    {
+      "backend": "XNNPACK",
+      "mode": "fp32",
+      "batch": 2,
+      "frames": 57,
+      "cin": 2048,
+      "cout": 512,
+      "relative_rmse_pct": 7.462578144513306e-05,
+      "max_abs": 8.081674707227648e-06,
+      "median_ms": 1.73395,
+      "series_medians_ms": [
+        1.73395,
+        1.7279,
+        1.7383
+      ]
+    },
+    {
+      "backend": "P-Run",
+      "mode": "w4a8",
+      "batch": 2,
+      "frames": 57,
+      "cin": 512,
+      "cout": 2048,
+      "relative_rmse_pct": 3.8007035810119123,
+      "max_abs": 0.31616840852322436,
+      "median_ms": 0.27035,
+      "series_medians_ms": [
+        0.27035,
+        0.2754,
+        0.2676
+      ]
+    },
+    {
+      "backend": "P-Run",
+      "mode": "w4a8",
+      "batch": 2,
+      "frames": 57,
+      "cin": 2048,
+      "cout": 512,
+      "relative_rmse_pct": 5.056465633326178,
+      "max_abs": 0.3336911321080289,
+      "median_ms": 0.2724,
+      "series_medians_ms": [
+        0.2724,
+        0.28185000000000004,
+        0.27175
+      ]
+    },
+    {
+      "backend": "GGML",
+      "mode": "q4_0",
+      "batch": 2,
+      "frames": 57,
+      "cin": 512,
+      "cout": 2048,
+      "relative_rmse_pct": 3.6633636557843574,
+      "max_abs": 0.25189111080634374,
+      "median_ms": 0.6022,
+      "series_medians_ms": [
+        0.6007,
+        0.6022,
+        0.6113500000000001
+      ]
+    },
+    {
+      "backend": "GGML",
+      "mode": "q4_0",
+      "batch": 2,
+      "frames": 57,
+      "cin": 2048,
+      "cout": 512,
+      "relative_rmse_pct": 5.258712130355235,
+      "max_abs": 0.3943066259593797,
+      "median_ms": 0.5773999999999999,
+      "series_medians_ms": [
+        0.5773999999999999,
+        0.57545,
+        0.5823499999999999
+      ]
+    },
+    {
+      "backend": "XNNPACK",
+      "mode": "int4",
+      "batch": 2,
+      "frames": 57,
+      "cin": 512,
+      "cout": 2048,
+      "relative_rmse_pct": 6.825772349560821,
+      "max_abs": 0.6290907865647148,
+      "median_ms": 0.5834,
+      "series_medians_ms": [
+        0.32220000000000004,
+        0.61465,
+        0.5834
+      ]
+    },
+    {
+      "backend": "XNNPACK",
+      "mode": "int4",
+      "batch": 2,
+      "frames": 57,
+      "cin": 2048,
+      "cout": 512,
+      "relative_rmse_pct": 17.733932371001348,
+      "max_abs": 0.9359616758943998,
+      "median_ms": 0.4568,
+      "series_medians_ms": [
+        0.4577,
+        0.4568,
+        0.45525
+      ]
+    }
+  ],
+  "ggml_dispatch": {
+    "expand": {
+      "counts": {
+        "ggml_gemm_q4_0_8x8_q8_0": 5846,
+        "ggml_gemv_q4_0_8x8_q8_0": 129,
+        "ggml_quantize_mat_q8_0_4x8": 109,
+        "quantize_row_q8_0": 2,
+        "ggml_vec_dot_q4_0_q8_0": 0,
+        "ordinary_CPU_control_hot_kernel_unlabeled": 0
+      },
+      "total_samples_in_dll": 6206
+    },
+    "reduce": {
+      "counts": {
+        "ggml_gemm_q4_0_8x8_q8_0": 5958,
+        "ggml_gemv_q4_0_8x8_q8_0": 123,
+        "ggml_quantize_mat_q8_0_4x8": 115,
+        "quantize_row_q8_0": 0,
+        "ggml_vec_dot_q4_0_q8_0": 0,
+        "ordinary_CPU_control_hot_kernel_unlabeled": 0
+      },
+      "total_samples_in_dll": 6234
+    }
+  }
+}
