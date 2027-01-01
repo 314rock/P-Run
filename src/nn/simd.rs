@@ -1,10 +1,18 @@
-//! High-throughput SIMD kernels for HolosTTS (channels-last `[T, C]`):
+//! High-throughput SIMD kernels (channels-last `[T, C]`) shared across HolosTTS
+//! and text-frontend models:
 //! - Per-panel L2-tiled streaming `conv1d` / `linear` (`F32`, `F16`, `Q8A32`, `Q4A32`)
 //!   with O(1) bounded scratch memory (no global `im2col` matrix allocation).
 //! - Parallel vectorized `FiLM + Snake` (`y + sin²(α·y)/α`) using exact signless
 //!   Cody-Waite range reduction and minimax polynomial `sin²(r)` (`< 2e-7` error).
 
+#![allow(dead_code)]
+
 use super::ops::WeightRef;
+#[cfg(any(
+    target_arch = "x86_64",
+    target_arch = "aarch64",
+    all(target_arch = "wasm32", target_feature = "simd128")
+))]
 use crate::format::Kind;
 use crate::ops::dot::Kernels;
 use crate::prk::PrkPackage;
@@ -20,7 +28,7 @@ use std::arch::wasm32::*;
 
 /// Dispatch tiled streaming `conv1d` (also handles `linear` when `k=1, stride=1, pad=0`).
 /// Returns `true` if the tiled SIMD fast path handled the call.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, unused_variables)]
 pub(crate) fn conv1d_tiled_float(
     pkg: &PrkPackage,
     kernels: &mut Kernels,
@@ -95,7 +103,7 @@ pub(crate) fn conv1d_tiled_float(
 
 /// Dispatch tiled streaming `conv_transpose1d` for `k == 2 * stride` and `in_c % 32 == 0`
 /// (exact HolosTTS `ups.0` and `ups.1` geometry). Returns `true` if handled.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, unused_variables)]
 pub(crate) fn conv_transpose1d_tiled_float(
     pkg: &PrkPackage,
     kernels: &mut Kernels,

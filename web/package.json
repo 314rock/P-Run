@@ -1,6 +1,6 @@
 {
   "name": "@314rock/p-run",
-  "version": "0.1.0-alpha",
+  "version": "0.2.0-alpha",
   "description": "Zero-dependency browser SDK for P-Run local neural inference in WebAssembly (SIMD128, Relaxed SIMD, Threads, PRK v1).",
   "license": "Apache-2.0",
   "type": "module",

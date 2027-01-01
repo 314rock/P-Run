@@ -1,11 +1,9 @@
 //! Native zero-dependency Rust runtime for HolosTTS loaded from a PRK v1 container.
 
 pub(crate) mod decoder;
-pub(crate) mod integer;
 pub mod ipa_uk;
 pub(crate) mod layers;
-pub(crate) mod ops;
-pub(crate) mod simd;
+pub(crate) use crate::nn::ops;
 
 pub use self::decoder::HolosBreakdown;
 use self::decoder::Decoder;
@@ -391,7 +389,7 @@ impl HolosModel {
         use_integer: bool,
         out: &mut Vec<f32>,
     ) -> Result<()> {
-        kernels.holos_integer = false;
+        kernels.use_integer = false;
         let encoded = self.encode(kernels, text, voice_index, speed)?;
         let mut rng = crate::Noise(seed);
         let mut pair = [0.0f32; 2];
@@ -407,9 +405,9 @@ impl HolosModel {
             }
         };
         let source = self.compute_source(kernels, &encoded, Some(&mut next_gauss));
-        kernels.holos_integer = use_integer;
+        kernels.use_integer = use_integer;
         let wav = self.decode_whole(kernels, &encoded, &source)?;
-        kernels.holos_integer = false;
+        kernels.use_integer = false;
         out.clear();
         out.extend_from_slice(&wav);
         Ok(())

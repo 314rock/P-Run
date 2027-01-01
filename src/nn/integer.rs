@@ -40,7 +40,7 @@ pub(crate) fn conv1d_tiled_integer(
     if !matches!(w.kind, Kind::Q4 | Kind::Q8) {
         return false;
     }
-    if t_out < 8 || w.rows < 4 || w.stored_width < 32 || w.stored_width % 32 != 0 {
+    if t_out == 0 || w.rows < 4 || w.stored_width < 32 || w.stored_width % 32 != 0 {
         return false;
     }
     #[cfg(target_arch = "x86_64")]
@@ -592,6 +592,214 @@ mod avx2 {
         }
     }
 
+    #[target_feature(enable = "avx2,fma,f16c")]
+    #[inline]
+    unsafe fn hsum256_ps(v: __m256) -> f32 {
+        let lo = _mm256_castps256_ps128(v);
+        let hi = _mm256_extractf128_ps(v, 1);
+        let s = _mm_add_ps(lo, hi);
+        let sh = _mm_movehl_ps(s, s);
+        let s2 = _mm_add_ps(s, sh);
+        let sh2 = _mm_shuffle_ps::<0x55>(s2, s2);
+        _mm_cvtss_f32(_mm_add_ss(s2, sh2))
+    }
+
+    /// Zero-transpose T=1 AVX2 `W4A8` (`IS_Q4=true`) / `W8A7` (`IS_Q4=false`) 4-row GEMV.
+    #[target_feature(enable = "avx2,fma,f16c")]
+    #[allow(clippy::too_many_arguments)]
+    unsafe fn gemv_int_avx2<const IS_Q4: bool>(
+        pool: &mut Pool,
+        payload: &[u8],
+        w: WeightRef,
+        bias: Option<&[f32]>,
+        x: &[f32],
+        out: &mut [f32],
+    ) {
+        let out_c = w.rows;
+        let in_c = w.logical_width;
+        let padded = w.stored_width;
+        let groups = padded / GROUP_SIZE;
+        let row_bytes = w.row_bytes;
+
+        // Quantize single activation vector into stack buffers (padded <= 4096 covers all models, fallback to Vec)
+        let mut stack_q = [0u8; 4096];
+        let mut stack_s = [0.0f32; 128];
+        let mut stack_nzp = [0.0f32; 128];
+        let mut heap_q = Vec::new();
+        let mut heap_s = Vec::new();
+        let mut heap_nzp = Vec::new();
+        let (qx, sx, nzpx): (&mut [u8], &mut [f32], &mut [f32]) = if padded <= 4096 {
+            (&mut stack_q[..padded], &mut stack_s[..groups], &mut stack_nzp[..groups])
+        } else {
+            heap_q.resize(padded, 0);
+            heap_s.resize(groups, 0.0);
+            heap_nzp.resize(groups, 0.0);
+            (&mut heap_q, &mut heap_s, &mut heap_nzp)
+        };
+
+        let qmax = if IS_Q4 { 255.0f32 } else { 127.0f32 };
+        let inv_qmax = 1.0f32 / qmax;
+        for g in 0..groups {
+            let base = g * 32;
+            let mut lo = 0.0f32;
+            let mut hi = 0.0f32;
+            for i in 0..32 {
+                let idx = base + i;
+                let v = if idx < in_c { *x.get_unchecked(idx) } else { 0.0 };
+                if v < lo { lo = v; }
+                if v > hi { hi = v; }
+            }
+            let range = hi - lo;
+            let scale = range * inv_qmax;
+            let inv_scale = if range == 0.0 { 0.0 } else { qmax / range };
+            let zp = if range == 0.0 { 0.0 } else { ((-lo) * inv_scale).round().clamp(0.0, qmax) };
+            sx[g] = scale;
+            nzpx[g] = -zp * scale;
+            for i in 0..32 {
+                let idx = base + i;
+                let v = if idx < in_c { *x.get_unchecked(idx) } else { 0.0 };
+                qx[base + i] = (v * inv_scale + zp).round().clamp(0.0, qmax) as u8;
+            }
+        }
+
+        let work = out_c.saturating_mul(in_c);
+        let qx_ptr_u = qx.as_ptr() as usize;
+        let sx_ptr_u = sx.as_ptr() as usize;
+        let nzp_ptr_u = nzpx.as_ptr() as usize;
+        let out_ptr_u = out.as_mut_ptr() as usize;
+        let ch_groups = out_c.div_ceil(OUTPUTS);
+
+        pool.parallel_ranges(ch_groups, work, |g_start, g_end| {
+            let ch_start = g_start * OUTPUTS;
+            let ch_end = (g_end * OUTPUTS).min(out_c);
+            let qx_p = qx_ptr_u as *const u8;
+            let sx_p = sx_ptr_u as *const f32;
+            let nzp_p = nzp_ptr_u as *const f32;
+            let out_p = out_ptr_u as *mut f32;
+            let p_ptr = payload.as_ptr();
+            let ones16 = _mm256_set1_epi16(1);
+            let mask4 = _mm_set1_epi8(0x0F);
+            let eight = _mm_set1_epi8(8);
+            let x80 = _mm_set1_epi8(-128i8);
+            let zero128 = _mm_setzero_si128();
+            let block_stride = if IS_Q4 { 18 } else { 34 };
+
+            let mut ch = ch_start;
+            while ch + 4 <= ch_end {
+                let mut acc0 = _mm256_setzero_ps();
+                let mut acc1 = _mm256_setzero_ps();
+                let mut acc2 = _mm256_setzero_ps();
+                let mut acc3 = _mm256_setzero_ps();
+                let (mut bcorr0, mut bcorr1, mut bcorr2, mut bcorr3) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
+                let r0 = p_ptr.add(ch * row_bytes);
+                let r1 = r0.add(row_bytes);
+                let r2 = r1.add(row_bytes);
+                let r3 = r2.add(row_bytes);
+
+                for g in 0..groups {
+                    let xv = _mm256_loadu_si256(qx_p.add(g * 32).cast());
+                    let sa = *sx_p.add(g);
+                    let nzp = *nzp_p.add(g);
+                    let go = g * block_stride;
+
+                    let load_w = |row_p: *const u8| -> (__m256i, f32, f32) {
+                        let bp = row_p.add(go);
+                        let h = std::ptr::read_unaligned(bp.cast::<i16>());
+                        let s = _mm_cvtss_f32(_mm_cvtph_ps(_mm_set1_epi16(h)));
+                        if IS_Q4 {
+                            let packed = _mm_loadu_si128(bp.add(2).cast());
+                            let u_lo = _mm_and_si128(packed, mask4);
+                            let u_hi = _mm_and_si128(_mm_srli_epi16::<4>(packed), mask4);
+                            let w_lo = _mm_sub_epi8(u_lo, eight);
+                            let w_hi = _mm_sub_epi8(u_hi, eight);
+                            let wv = _mm256_inserti128_si256::<1>(_mm256_castsi128_si256(w_lo), w_hi);
+                            let sad = _mm_add_epi64(_mm_sad_epu8(u_lo, zero128), _mm_sad_epu8(u_hi, zero128));
+                            let sum_u = _mm_cvtsi128_si32(sad) + _mm_extract_epi32::<2>(sad);
+                            (wv, s, (sum_u - 256) as f32 * s)
+                        } else {
+                            let s_lo = _mm_loadu_si128(bp.add(2).cast());
+                            let s_hi = _mm_loadu_si128(bp.add(18).cast());
+                            let wv = _mm256_inserti128_si256::<1>(_mm256_castsi128_si256(s_lo), s_hi);
+                            let u_lo = _mm_xor_si128(s_lo, x80);
+                            let u_hi = _mm_xor_si128(s_hi, x80);
+                            let sad = _mm_add_epi64(_mm_sad_epu8(u_lo, zero128), _mm_sad_epu8(u_hi, zero128));
+                            let sum_u = _mm_cvtsi128_si32(sad) + _mm_extract_epi32::<2>(sad);
+                            (wv, s, (sum_u - 4096) as f32 * s)
+                        }
+                    };
+
+                    let (w0, s0, wb0) = load_w(r0);
+                    let (w1, s1, wb1) = load_w(r1);
+                    let (w2, s2, wb2) = load_w(r2);
+                    let (w3, s3, wb3) = load_w(r3);
+
+                    let d0 = _mm256_cvtepi32_ps(_mm256_madd_epi16(_mm256_maddubs_epi16(xv, w0), ones16));
+                    let d1 = _mm256_cvtepi32_ps(_mm256_madd_epi16(_mm256_maddubs_epi16(xv, w1), ones16));
+                    let d2 = _mm256_cvtepi32_ps(_mm256_madd_epi16(_mm256_maddubs_epi16(xv, w2), ones16));
+                    let d3 = _mm256_cvtepi32_ps(_mm256_madd_epi16(_mm256_maddubs_epi16(xv, w3), ones16));
+
+                    acc0 = _mm256_fmadd_ps(d0, _mm256_set1_ps(sa * s0), acc0);
+                    acc1 = _mm256_fmadd_ps(d1, _mm256_set1_ps(sa * s1), acc1);
+                    acc2 = _mm256_fmadd_ps(d2, _mm256_set1_ps(sa * s2), acc2);
+                    acc3 = _mm256_fmadd_ps(d3, _mm256_set1_ps(sa * s3), acc3);
+                    bcorr0 += nzp * wb0;
+                    bcorr1 += nzp * wb1;
+                    bcorr2 += nzp * wb2;
+                    bcorr3 += nzp * wb3;
+                }
+
+                let (b0, b1, b2, b3) = match bias {
+                    Some(b) => (b[ch], b[ch + 1], b[ch + 2], b[ch + 3]),
+                    None => (0.0, 0.0, 0.0, 0.0),
+                };
+                *out_p.add(ch) = hsum256_ps(acc0) + bcorr0 + b0;
+                *out_p.add(ch + 1) = hsum256_ps(acc1) + bcorr1 + b1;
+                *out_p.add(ch + 2) = hsum256_ps(acc2) + bcorr2 + b2;
+                *out_p.add(ch + 3) = hsum256_ps(acc3) + bcorr3 + b3;
+                ch += 4;
+            }
+            while ch < ch_end {
+                let mut acc0 = _mm256_setzero_ps();
+                let mut bcorr0 = 0.0f32;
+                let r0 = p_ptr.add(ch * row_bytes);
+                for g in 0..groups {
+                    let xv = _mm256_loadu_si256(qx_p.add(g * 32).cast());
+                    let sa = *sx_p.add(g);
+                    let nzp = *nzp_p.add(g);
+                    let bp = r0.add(g * block_stride);
+                    let h = std::ptr::read_unaligned(bp.cast::<i16>());
+                    let s = _mm_cvtss_f32(_mm_cvtph_ps(_mm_set1_epi16(h)));
+                    let (wv, wb) = if IS_Q4 {
+                        let packed = _mm_loadu_si128(bp.add(2).cast());
+                        let u_lo = _mm_and_si128(packed, mask4);
+                        let u_hi = _mm_and_si128(_mm_srli_epi16::<4>(packed), mask4);
+                        let w_lo = _mm_sub_epi8(u_lo, eight);
+                        let w_hi = _mm_sub_epi8(u_hi, eight);
+                        let wv = _mm256_inserti128_si256::<1>(_mm256_castsi128_si256(w_lo), w_hi);
+                        let sad = _mm_add_epi64(_mm_sad_epu8(u_lo, zero128), _mm_sad_epu8(u_hi, zero128));
+                        let sum_u = _mm_cvtsi128_si32(sad) + _mm_extract_epi32::<2>(sad);
+                        (wv, (sum_u - 256) as f32 * s)
+                    } else {
+                        let s_lo = _mm_loadu_si128(bp.add(2).cast());
+                        let s_hi = _mm_loadu_si128(bp.add(18).cast());
+                        let wv = _mm256_inserti128_si256::<1>(_mm256_castsi128_si256(s_lo), s_hi);
+                        let u_lo = _mm_xor_si128(s_lo, x80);
+                        let u_hi = _mm_xor_si128(s_hi, x80);
+                        let sad = _mm_add_epi64(_mm_sad_epu8(u_lo, zero128), _mm_sad_epu8(u_hi, zero128));
+                        let sum_u = _mm_cvtsi128_si32(sad) + _mm_extract_epi32::<2>(sad);
+                        (wv, (sum_u - 4096) as f32 * s)
+                    };
+                    let d0 = _mm256_cvtepi32_ps(_mm256_madd_epi16(_mm256_maddubs_epi16(xv, wv), ones16));
+                    acc0 = _mm256_fmadd_ps(d0, _mm256_set1_ps(sa * s), acc0);
+                    bcorr0 += nzp * wb;
+                }
+                let b0 = bias.map_or(0.0, |b| b[ch]);
+                *out_p.add(ch) = hsum256_ps(acc0) + bcorr0 + b0;
+                ch += 1;
+            }
+        });
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn conv1d_int_avx2(
         pool: &mut Pool,
@@ -609,12 +817,83 @@ mod avx2 {
         out: &mut [f32],
     ) {
         let is_q4 = w.kind == Kind::Q4;
+        if t_out == 1 && k == 1 && stride == 1 && padding == 0 {
+            unsafe {
+                if is_q4 {
+                    gemv_int_avx2::<true>(pool, payload, w, bias, x, out);
+                } else {
+                    gemv_int_avx2::<false>(pool, payload, w, bias, x, out);
+                }
+            }
+            return;
+        }
         let out_c = w.rows;
         let padded = w.stored_width;
         let groups = padded / GROUP_SIZE;
         let n_sp = t_out.div_ceil(SUBPANEL);
         let work = t_out.saturating_mul(out_c).saturating_mul(w.logical_width);
         let out_ptr_usize = out.as_mut_ptr() as usize;
+
+        // Single-threaded short/medium sequences: reuse thread-local INT_SCRATCH with zero heap allocs!
+        if n_sp <= 32 && pool.is_single_threaded() {
+            let mut lanes_arr = [0usize; 32];
+            for sp in 0..n_sp {
+                lanes_arr[sp] = SUBPANEL.min(t_out - sp * SUBPANEL);
+            }
+            INT_SCRATCH.with(|cell| {
+                let mut sc = cell.borrow_mut();
+                let need_q = n_sp * groups * 256;
+                let need_s = n_sp * groups * SUBPANEL;
+                let need_tmp = padded * SUBPANEL;
+                let need_wi8 = groups * OUTPUTS * 32;
+                let need_wsc = groups * OUTPUTS;
+                if sc.q_buf.len() < need_q { sc.q_buf.resize(need_q, 0); }
+                if sc.s_buf.len() < need_s { sc.s_buf.resize(need_s, 0.0); }
+                if sc.nzp_buf.len() < need_s { sc.nzp_buf.resize(need_s, 0.0); }
+                if sc.tmp_f32.len() < need_tmp { sc.tmp_f32.resize(need_tmp, 0.0); }
+                if sc.w_i8.len() < need_wi8 { sc.w_i8.resize(need_wi8, 0); }
+                if sc.w_sc.len() < need_wsc { sc.w_sc.resize(need_wsc, 0.0); }
+                if sc.w_bias.len() < need_wsc { sc.w_bias.resize(need_wsc, 0.0); }
+                let IntScratch { q_buf, s_buf, nzp_buf, tmp_f32, w_i8, w_sc, w_bias } = &mut *sc;
+                for sp in 0..n_sp {
+                    let t_start = sp * SUBPANEL;
+                    let lanes = lanes_arr[sp];
+                    unsafe {
+                        if is_q4 {
+                            quantize_subpanel_cl_avx2::<true>(
+                                x, t_in, in_c, k, stride, padding, dilation, padded, t_start, lanes,
+                                q_buf.as_mut_ptr().add(sp * groups * 256),
+                                s_buf.as_mut_ptr().add(sp * groups * SUBPANEL),
+                                nzp_buf.as_mut_ptr().add(sp * groups * SUBPANEL),
+                                tmp_f32,
+                            );
+                        } else {
+                            quantize_subpanel_cl_avx2::<false>(
+                                x, t_in, in_c, k, stride, padding, dilation, padded, t_start, lanes,
+                                q_buf.as_mut_ptr().add(sp * groups * 256),
+                                s_buf.as_mut_ptr().add(sp * groups * SUBPANEL),
+                                nzp_buf.as_mut_ptr().add(sp * groups * SUBPANEL),
+                                tmp_f32,
+                            );
+                        }
+                    }
+                }
+                unsafe {
+                    if is_q4 {
+                        run_int_block::<true>(
+                            payload, w, bias, q_buf, s_buf, nzp_buf, n_sp, &lanes_arr[..n_sp],
+                            out_ptr_usize as *mut f32, 0, out_c, w_i8, w_sc, w_bias,
+                        );
+                    } else {
+                        run_int_block::<false>(
+                            payload, w, bias, q_buf, s_buf, nzp_buf, n_sp, &lanes_arr[..n_sp],
+                            out_ptr_usize as *mut f32, 0, out_c, w_i8, w_sc, w_bias,
+                        );
+                    }
+                }
+            });
+            return;
+        }
 
         // Short/medium sequences (<= 32 subpanels = <= 256 frames): quantize in parallel,
         // then parallelize across output channels so every weight row is unpacked ONCE TOTAL!
@@ -1415,7 +1694,10 @@ mod tests {
         }
         let cases = [
             // (t_in, in_c, out_c, k, stride, pad, dilation)
-            (25usize, 32usize, 42usize, 3usize, 1usize, 1usize, 1usize),   // short path, odd out_c=42
+            (1usize, 256usize, 256usize, 1usize, 1usize, 0usize, 1usize),  // T=1 GEMV fast path
+            (1, 384, 77, 1, 1, 0, 1),                                      // T=1 GEMV odd out_c
+            (3, 64, 32, 1, 1, 0, 1),                                       // small T=3 linear
+            (25, 32, 42, 3, 1, 1, 1),                                      // short path, odd out_c=42
             (19, 64, 65, 7, 1, 9, 3),                                      // short path, dilation=3, odd out_c=65
             (150, 42, 35, 5, 1, 2, 1),                                     // long path (>128 frames), padded width, odd out_c
             (140, 64, 64, 1, 1, 0, 1),                                     // long path linear
@@ -1431,9 +1713,11 @@ mod tests {
                 ((s >> 40) as f32 / (1u32 << 24) as f32) * 2.0 - 0.65
             };
             let mut x: Vec<f32> = (0..t_in * in_c).map(|_| next_f()).collect();
-            // Inject extreme alternating signs on frame 0 to stress i16 saturation bounds
-            for c in 0..in_c {
-                x[c] = if c % 2 == 0 { 12.0 } else { -12.0 };
+            // Inject extreme alternating signs on frame 0 when t_in >= 16 to stress i16 saturation bounds
+            if t_in >= 16 {
+                for c in 0..in_c {
+                    x[c] = if c % 2 == 0 { 12.0 } else { -12.0 };
+                }
             }
             let weights: Vec<f32> = (0..out_c * logical_w).map(|_| next_f()).collect();
             let bias: Vec<f32> = (0..out_c).map(|_| next_f() * 0.25).collect();

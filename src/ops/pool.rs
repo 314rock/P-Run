@@ -293,6 +293,22 @@ pub(crate) unsafe fn wasm_worker_handle_free(handle: *const WasmShared) {
 }
 
 impl Pool {
+    #[allow(dead_code)]
+    pub(crate) fn is_single_threaded(&self) -> bool {
+        #[cfg(not(target_family = "wasm"))]
+        {
+            self.shared.is_none()
+        }
+        #[cfg(all(target_arch = "wasm32", target_feature = "atomics"))]
+        {
+            self.wasm_shared.is_none()
+        }
+        #[cfg(all(target_family = "wasm", not(all(target_arch = "wasm32", target_feature = "atomics"))))]
+        {
+            true
+        }
+    }
+
     pub(super) fn new(_threads: usize) -> Self {
         #[allow(unused_mut)]
         let mut pool = Self::default();

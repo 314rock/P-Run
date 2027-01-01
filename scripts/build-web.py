@@ -56,6 +56,9 @@ VARIANT_FEATURES = {
     "universal": (False, None),
     "supertonic": (True, "supertonic"),
     "holos": (True, "holos"),
+    "tinyaccent": (True, "tinyaccent"),
+    "lilstressor": (True, "lilstressor"),
+    "lilnormalizer": (True, "lilnormalizer"),
 }
 
 
@@ -109,9 +112,9 @@ def main():
     parser = argparse.ArgumentParser(description="Build P-Run WebAssembly binaries.")
     parser.add_argument(
         "--variant",
-        choices=("universal", "supertonic", "holos"),
+        choices=("universal", "supertonic", "holos", "tinyaccent", "lilstressor", "lilnormalizer"),
         default="universal",
-        help="Architecture feature set to compile: universal (default), supertonic, or holos.",
+        help="Architecture feature set to compile.",
     )
     parser.add_argument(
         "--out-dir",

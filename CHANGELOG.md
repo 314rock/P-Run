@@ -1,10 +1,20 @@
 # Changelog
 
-## Unreleased
+## v0.2.0-alpha — 2027-01-01
+
+### PRK-Only Consolidation & Ukrainian Text-Frontend Runtimes
 
 - Load PRK v1 models across the native runtime, C API, and browser SDK.
 - Show the full Supertonic 3 and HolosTTS model names in the demo.
 - Export Supertonic 3 directly from upstream ONNX assets into PRK v1.
+- Added native Rust and WebAssembly runtimes for three Ukrainian text-frontend architectures in PRK v1 while preserving backwards compatibility with `Supertonic 3` and `HolosTTS`:
+  - **TinyAccentor v5 (`ARCH_TINYACCENT_V1 = 3`, `tinyaccent-v1`)** — supports both Extended v5 and Standard v5 editions with zero-copy `FCD1`/`FCH1`/`SVOC` tables stored in `SEC_AUX_DATA = 9`, cutting Peak RAM by up to `−52.9%` (`12.39 MiB` vs `26.32 MiB`) and speeding up CPU inference `1.80×` (1t) / `2.48×` (4t) mean over standalone `.tacc`.
+  - **LilStressor-uk v22 (`ARCH_LILSTRESSOR_V1 = 4`, `lilstressor-v1`)** — pure-neural 8L GQA SwiGLU Transformer with packed unpadded `CharWordEncoder`, zero-copy `HashNgramEmbedder`, and static SmoothQuant (`α = 0.5`) norm folding (`12.92 MiB` Compact vs `86.71 MiB` ONNX FP32, `7.23×` less Peak RAM, `3.15×` 1t / `4.40×` 4t mean faster).
+  - **LilNormalizer-uk v11 (`ARCH_LILNORMALIZER_V1 = 5`, `lilnormalizer-v11`)** — single-file 6L Encoder + 5×5 Viterbi CRF + 6L KV-cached Decoder with tied `F16` decoder embeddings/output head and bounded span batching (`MAX_SPAN_BATCH = 8`, dynamically grown in-place KV cache cutting Peak RSS by ~`71 MiB`; `7.97 MiB` Compact vs `50.08 MiB` 3× ONNX FP32, `7.84×` less Peak RAM, `83.33%` full `10,664`-row Test EM).
+- Consolidated channels-last `[T, C]` compute kernels (`Linear`, `Conv1d`, `DepthwiseConv1d`, `RMSNorm`, `LayerNorm`, `GELU`, `W4A8`/`W8A7` AVX2 & WASM SIMD) into shared `src/nn/` reused across HolosTTS and all three text-frontend architectures.
+- Extended Rust API (`Session::accentuate`, `Session::normalize`, `Session::process_text`), C ABI / WASM exports (`p_run_session_process_text`, `p_run_free_text`), CLI (`text` / `accent` / `normalize` subcommands), `scripts/export_prk.py`, and `scripts/build-web.py` (`--variant tinyaccent|lilstressor|lilnormalizer`, single-architecture WASM down to `221.3 KiB`).
+- Expanded Cargo feature gates and CI unit test matrix to cover all 6 build profiles (`universal`, `supertonic`, `holos`, `tinyaccent`, `lilstressor`, `lilnormalizer`) with zero compiler warnings across x86-64, ARM64, and WASM targets.
+- Published pinned PRK v1 model repositories on Hugging Face: [`314rock/tinyaccent-prk`](https://huggingface.co/314rock/tinyaccent-prk), [`314rock/lilstressor-uk-prk`](https://huggingface.co/314rock/lilstressor-uk-prk), and [`314rock/lilnormalizer-uk-prk`](https://huggingface.co/314rock/lilnormalizer-uk-prk).
 
 ## v0.1.0-alpha — 2026-12-01
 

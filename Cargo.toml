@@ -1,6 +1,6 @@
 [package]
 name = "p-run"
-version = "0.1.0-alpha"
+version = "0.2.0-alpha"
 edition = "2021"
 rust-version = "1.88"
 description = "Lightweight, dependency-free neural inference in Rust and WebAssembly"
@@ -17,9 +17,12 @@ name = "p-run"
 path = "src/bin/p-run.rs"
 
 [features]
-default = ["supertonic", "holos"]
+default = ["supertonic", "holos", "tinyaccent", "lilstressor", "lilnormalizer"]
 supertonic = []
 holos = []
+tinyaccent = []
+lilstressor = []
+lilnormalizer = []
 c-api = []
 profiling = []
 wasm-profile = ["profiling"]
@@ -41,6 +44,14 @@ required-features = ["holos"]
 [[example]]
 name = "holos_bench"
 required-features = ["holos"]
+
+[[example]]
+name = "verify_tinyaccent"
+required-features = ["tinyaccent"]
+
+[[example]]
+name = "verify_gate1"
+required-features = ["lilstressor", "lilnormalizer"]
 
 [profile.release]
 lto = "thin"

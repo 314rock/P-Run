@@ -16,6 +16,12 @@ pub(crate) const PRK_AUTHOR: &[u8; 7] = b"314rock";
 pub(crate) const ARCH_HOLOS_V1: u32 = 1;
 #[allow(dead_code)]
 pub(crate) const ARCH_SUPERTONIC_V3: u32 = 2;
+#[allow(dead_code)]
+pub(crate) const ARCH_TINYACCENT_V1: u32 = 3;
+#[allow(dead_code)]
+pub(crate) const ARCH_LILSTRESSOR_V1: u32 = 4;
+#[allow(dead_code)]
+pub(crate) const ARCH_LILNORMALIZER_V1: u32 = 5;
 
 const SEC_MODEL_CONFIG: u32 = 1;
 const SEC_TOKENIZER: u32 = 2;
@@ -25,6 +31,7 @@ const SEC_TENSOR_DATA: u32 = 5;
 const SEC_QUANT_META: u32 = 6;
 const SEC_SUPERTONIC_GRAPHS: u32 = 7;
 const SEC_AUTHOR: u32 = 8;
+const SEC_AUX_DATA: u32 = 9;
 
 #[allow(dead_code)]
 pub(crate) const TENSOR_FLAG_K_PADDED_32: u16 = 1 << 0;
@@ -60,6 +67,7 @@ pub(crate) struct PrkPackage {
     pub(crate) voices: Vec<PrkVoice>,
     pub(crate) voice_dim: usize,
     pub(crate) supertonic_graphs_range: Option<Range<usize>>,
+    pub(crate) aux_range: Option<Range<usize>>,
     pub(crate) tensors: Vec<PrkTensor>,
     tensor_index: HashMap<String, usize>,
     pub(crate) bytes: Vec<u8>,
@@ -140,6 +148,7 @@ impl PrkPackage {
 
         let author = sections.get(&SEC_AUTHOR).map(|range| bytes[range.clone()].to_vec());
         let supertonic_graphs_range = sections.get(&SEC_SUPERTONIC_GRAPHS).cloned();
+        let aux_range = sections.get(&SEC_AUX_DATA).cloned();
 
         let (tokenizer_mode, vocab) = if let Some(range) = sections.get(&SEC_TOKENIZER) {
             let mut tr = Reader::new(&bytes[range.clone()]);
@@ -279,10 +288,21 @@ impl PrkPackage {
             voices,
             voice_dim,
             supertonic_graphs_range,
+            aux_range,
             tensors,
             tensor_index,
             bytes,
         })
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn tensor_opt(&self, name: &str) -> Option<usize> {
+        self.tensor_index.get(name).copied()
+    }
+
+    #[allow(dead_code)]
+    pub(crate) fn aux_data(&self) -> Option<&[u8]> {
+        self.aux_range.as_ref().map(|r| &self.bytes[r.clone()])
     }
 
     #[allow(dead_code)]

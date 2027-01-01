@@ -1,9 +1,12 @@
-"""Unified PRK v1 (.prk) HolosTTS exporter and model inspector.
+"""Unified PRK v1 (.prk) model exporter and inspector.
 
 PRK (Pi + Rock, by 314rock) is the single universal, 64-byte-aligned binary model
 container for P-Run across all supported architectures:
   - arch_id = 1 (`holos-v1`): HolosTTS
   - arch_id = 2 (`supertonic-3`): Supertonic 3
+  - arch_id = 3 (`tinyaccent-v1`): TinyAccentor v5 (Extended & Standard)
+  - arch_id = 4 (`lilstressor-v1`): LilStressor-uk v22
+  - arch_id = 5 (`lilnormalizer-v11`): LilNormalizer-uk v11
 
 Every generated PRK binary embeds the exact 7-byte ASCII author tag `314rock`
 (`33 31 34 72 6F 63 6B`, no NUL terminator) in metadata section `SEC_AUTHOR = 8`
@@ -15,6 +18,15 @@ Usage:
 
     # Export Supertonic 3 ONNX assets directly to PRK:
     python scripts/export_supertonic.py .local/assets supertonic-3-compact.prk --profile compact
+
+    # Export TinyAccentor v5 .tacc bundle -> PRK:
+    python scripts/export_prk.py tinyaccent tinyaccent_extended_v5.tacc tinyaccent-extended-v5-compact.prk --profile compact
+
+    # Export LilStressor v22 checkpoint -> PRK (with optional SmoothQuant scales):
+    python scripts/export_prk.py lilstressor stressor_v22_pure_dense_last.pt config.json lilstressor-v22-compact.prk --profile compact --smooth-scales smooth.json
+
+    # Export LilNormalizer v11 checkpoint -> PRK (with optional SmoothQuant scales):
+    python scripts/export_prk.py lilnormalizer best.pt onnx/config.json lilnormalizer-v11-compact.prk --profile compact --smooth-scales smooth.json
 
     # Inspect any PRK file and verify the 7-byte 314rock author tag:
     python scripts/export_prk.py inspect supertonic-3-compact.prk
@@ -40,10 +52,16 @@ PRK_VERSION_MINOR = 0
 
 ARCH_HOLOS_V1 = 1
 ARCH_SUPERTONIC_V3 = 2
+ARCH_TINYACCENT_V1 = 3
+ARCH_LILSTRESSOR_V1 = 4
+ARCH_LILNORMALIZER_V1 = 5
 
 ARCH_NAMES = {
     ARCH_HOLOS_V1: "holos-v1",
     ARCH_SUPERTONIC_V3: "supertonic-3",
+    ARCH_TINYACCENT_V1: "tinyaccent-v1",
+    ARCH_LILSTRESSOR_V1: "lilstressor-v1",
+    ARCH_LILNORMALIZER_V1: "lilnormalizer-v11",
 }
 
 SEC_MODEL_CONFIG = 1
@@ -54,6 +72,7 @@ SEC_TENSOR_DATA = 5
 SEC_QUANT_META = 6
 SEC_SUPERTONIC_GRAPHS = 7
 SEC_AUTHOR = 8
+SEC_AUX_DATA = 9
 
 # Tensor kinds (matching P-Run Kind indices 0..=4)
 KIND_F32 = 0
@@ -496,6 +515,785 @@ def export_holos_prk(
     )
 
 
+def _build_svoc(vocab: list[str]) -> bytes:
+    """Build zero-copy SVOC binary sorted vocabulary table matching src/tinyaccent/dict.rs."""
+    pairs = sorted(((s.encode("utf-8"), idx) for idx, s in enumerate(vocab)), key=lambda x: x[0])
+    # Deduplicate if any (keep first id)
+    seen: set[bytes] = set()
+    uniq: list[tuple[bytes, int]] = []
+    for raw_s, idx in pairs:
+        if raw_s not in seen:
+            seen.add(raw_s)
+            uniq.append((raw_s, idx))
+    entries = bytearray()
+    pool = bytearray()
+    for raw_s, idx in uniq:
+        entries += struct.pack("<IHH", len(pool), len(raw_s), idx)
+        pool += raw_s
+    return b"SVOC" + struct.pack("<I", len(uniq)) + bytes(entries) + bytes(pool)
+
+
+def _tacc_dequant_tensor(tmap: dict, wbuf: bytes, name: str):
+    import numpy as np
+
+    q_key = f"{name}.q"
+    if q_key in tmap:
+        q_td = tmap[q_key]
+        s_td = tmap[f"{name}.scale"]
+        q = np.frombuffer(wbuf, dtype=np.int8, count=math.prod(q_td["shape"]), offset=q_td["offset"]).reshape(q_td["shape"])
+        s = np.frombuffer(wbuf, dtype="<f4", count=math.prod(s_td["shape"]), offset=s_td["offset"]).reshape(s_td["shape"])
+        # Scale broadcasts along row axis (axis 0)
+        scale_shape = (q.shape[0],) + (1,) * (q.ndim - 1)
+        return (q.astype(np.float32) * s.reshape(scale_shape)).astype(np.float32)
+    td = tmap[name]
+    if td["dtype"] != "float32":
+        raise ValueError(f"unexpected dtype {td['dtype']} for {name}")
+    return np.frombuffer(wbuf, dtype="<f4", count=math.prod(td["shape"]), offset=td["offset"]).reshape(td["shape"]).copy()
+
+
+def select_tinyaccent_kind(
+    name: str,
+    shape: tuple[int, ...],
+    profile: str,
+    overrides: list[tuple[str, int]],
+) -> int:
+    # Always F32 for 1D tensors, small tables read via f32_slice, and tiny tensors (<4096 params)
+    if len(shape) == 1:
+        return KIND_F32
+    if name in (
+        "s2.emb",
+        "s2.head.weight",
+        "s3.char_emb.weight",
+        "s3.vpos_emb.weight",
+        "s3.vrev_emb.weight",
+        "s3.nv_emb.weight",
+    ):
+        return KIND_F32
+    if math.prod(shape) < 4096:
+        return KIND_F32
+
+    matched_override = None
+    best_len = -1
+    for prefix, kind in overrides:
+        if name.startswith(prefix) and len(prefix) > best_len:
+            matched_override = kind
+            best_len = len(prefix)
+    if matched_override is not None:
+        return matched_override
+
+    if profile == "fp32":
+        return KIND_F32
+    if profile == "fp16":
+        return KIND_F16
+    if profile in ("q8", "quality"):
+        return KIND_Q8
+    if profile == "balanced":
+        # Q4 on large sub_emb and Stage 3 FFN; Q8 on attention, Stage 2 CNN, affixes, pointer head
+        if name == "s3.sub_emb.weight" or ".fc1." in name or ".fc2." in name:
+            return KIND_Q4
+        return KIND_Q8
+    if profile == "compact":
+        # Q4 on sub_emb, all Stage 3 Transformer weights, and Stage 2 residual conv blocks; Q8 on stem/affixes/head
+        if (
+            name == "s3.sub_emb.weight"
+            or name.startswith("s3.blocks.")
+            or (name.startswith("s2.blk") and name.endswith(".conv.weight"))
+        ):
+            return KIND_Q4
+        return KIND_Q8
+    raise ValueError(f"unknown tinyaccent profile {profile!r}")
+
+
+def export_tinyaccent_prk(
+    tacc_path: Path,
+    output: Path,
+    profile: str,
+    overrides: list[tuple[str, int]],
+    edition: str | None = None,
+) -> None:
+    """Export a canonical TinyAccentor v5 .tacc bundle into zero-copy PRK v1 (`ARCH_TINYACCENT_V1`)."""
+    import numpy as np
+
+    raw = tacc_path.read_bytes()
+    tacc_sha256 = hashlib.sha256(raw).hexdigest()
+    if len(raw) < 28 or raw[:8] != b"TACCST3\0":
+        raise ValueError(f"{tacc_path} is not a TACCST3 file")
+    json_len, w_len, exc_len, hom_len, s3_len = struct.unpack_from("<IIIII", raw, 8)
+    p_json = 28
+    p_w = p_json + json_len
+    p_exc = p_w + w_len
+    p_hom = p_exc + exc_len
+    p_s3 = p_hom + hom_len
+    p_end = p_s3 + s3_len
+    if p_end > len(raw) or s3_len == 0:
+        raise ValueError(f"{tacc_path} truncated or missing Stage 3")
+
+    s2_root = json.loads(raw[p_json:p_w].decode("utf-8"))
+    s2_cfg = s2_root["cfg"]
+    s2_tmap = {td["name"]: td for td in s2_root["tensors"]}
+    s2_wbuf = raw[p_w:p_exc]
+    exc_bytes = raw[p_exc:p_hom]
+    hom_bytes = raw[p_hom:p_s3]
+
+    blob = raw[p_s3:p_end]
+    if len(blob) < 20 or blob[:8] != b"TACC3M\0\0":
+        raise ValueError("invalid TACC3M Stage 3 header")
+    mlen, wlen3, vlen = struct.unpack_from("<III", blob, 8)
+    p_m = 20
+    p_w3 = p_m + mlen
+    p_v = p_w3 + wlen3
+    p_v_end = p_v + vlen
+    if p_v_end > len(blob):
+        raise ValueError("TACC3M section truncated")
+
+    s3_root = json.loads(blob[p_m:p_w3].decode("utf-8"))
+    s3_cfg = s3_root["cfg"]
+    s3_rt = s3_root["routing"]
+    s3_tmap = {td["name"]: td for td in s3_root["tensors"]}
+    s3_wbuf = blob[p_w3:p_v]
+    if s3_cfg.get("backbone") != "transformer":
+        raise ValueError(f"unsupported TinyAccentor backbone {s3_cfg.get('backbone')!r}")
+
+    vbuf = blob[p_v:p_v_end]
+    cur = 0
+
+    def _read_str_list() -> list[str]:
+        nonlocal cur
+        cnt = struct.unpack_from("<I", vbuf, cur)[0]
+        cur += 4
+        out_l = []
+        for _ in range(cnt):
+            sl = vbuf[cur]
+            cur += 1
+            out_l.append(vbuf[cur : cur + sl].decode("utf-8"))
+            cur += sl
+        return out_l
+
+    subwords = _read_str_list()
+    affixes = _read_str_list()
+    sub_svoc = _build_svoc(subwords)
+    aff_svoc = _build_svoc(affixes)
+    aux_bytes = (
+        struct.pack("<IIII", len(exc_bytes), len(hom_bytes), len(sub_svoc), len(aff_svoc))
+        + exc_bytes
+        + hom_bytes
+        + sub_svoc
+        + aff_svoc
+    )
+
+    tensors: dict[str, np.ndarray] = {}
+    # Stage 2 tensors (pre-transposing conv weights [O, I, K] -> [O, K, I] for zero-copy P-Run conv1d)
+    s2_emb = _tacc_dequant_tensor(s2_tmap, s2_wbuf, "emb")
+    tensors["s2.emb"] = s2_emb
+    stem_oik = _tacc_dequant_tensor(s2_tmap, s2_wbuf, "stem")
+    tensors["s2.stem.weight"] = np.ascontiguousarray(stem_oik.transpose(0, 2, 1))
+    tensors["s2.stem.bias"] = _tacc_dequant_tensor(s2_tmap, s2_wbuf, "stem.bias")
+    tensors["s2.stem_norm.weight"] = _tacc_dequant_tensor(s2_tmap, s2_wbuf, "stem_norm.weight")
+    tensors["s2.stem_norm.bias"] = _tacc_dequant_tensor(s2_tmap, s2_wbuf, "stem_norm.bias")
+    dilations = [int(d) for d in s2_cfg["dilations"]]
+    for idx in range(len(dilations)):
+        w_oik = _tacc_dequant_tensor(s2_tmap, s2_wbuf, f"blk{idx}.conv")
+        tensors[f"s2.blk{idx}.conv.weight"] = np.ascontiguousarray(w_oik.transpose(0, 2, 1))
+        tensors[f"s2.blk{idx}.conv.bias"] = _tacc_dequant_tensor(s2_tmap, s2_wbuf, f"blk{idx}.conv.bias")
+        tensors[f"s2.blk{idx}.norm.weight"] = _tacc_dequant_tensor(s2_tmap, s2_wbuf, f"blk{idx}.norm.weight")
+        tensors[f"s2.blk{idx}.norm.bias"] = _tacc_dequant_tensor(s2_tmap, s2_wbuf, f"blk{idx}.norm.bias")
+    head_w = _tacc_dequant_tensor(s2_tmap, s2_wbuf, "head").reshape(-1)
+    tensors["s2.head.weight"] = head_w
+    tensors["s2.head.bias"] = _tacc_dequant_tensor(s2_tmap, s2_wbuf, "head.bias").reshape(-1)
+
+    # Stage 3 tensors
+    n_layers = int(s3_cfg["n_layers"])
+    s3_names = [
+        "sub_emb.weight",
+        "sub_proj.weight",
+        "aff_emb.weight",
+        "aff_proj.weight",
+        "shape_proj.weight",
+        "shape_proj.bias",
+        "in_norm.weight",
+        "in_norm.bias",
+        "out_norm.weight",
+        "out_norm.bias",
+        "char_emb.weight",
+        "vpos_emb.weight",
+        "vrev_emb.weight",
+        "nv_emb.weight",
+        "vowel_mlp.weight",
+        "vowel_mlp.bias",
+        "vowel_bias.weight",
+        "vowel_bias.bias",
+        "ctx_query.weight",
+        "ctx_query.bias",
+        "ctx_abs_bias.weight",
+        "ctx_abs_bias.bias",
+        "ctx_rev_bias.weight",
+        "ctx_rev_bias.bias",
+    ]
+    for i in range(n_layers):
+        for suffix in (
+            "norm1.weight",
+            "norm1.bias",
+            "qkv.weight",
+            "qkv.bias",
+            "out_proj.weight",
+            "out_proj.bias",
+            "norm2.weight",
+            "norm2.bias",
+            "fc1.weight",
+            "fc1.bias",
+            "fc2.weight",
+            "fc2.bias",
+        ):
+            s3_names.append(f"blocks.{i}.{suffix}")
+
+    for s3n in s3_names:
+        tensors[f"s3.{s3n}"] = _tacc_dequant_tensor(s3_tmap, s3_wbuf, s3n)
+
+    ffn_dim = int(tensors["s3.blocks.0.fc1.weight"].shape[0])
+    inferred_edition = edition or ("extended-v5" if "extended" in tacc_path.stem.lower() else "standard-v5")
+    model_config = {
+        "arch": "tinyaccent-v1",
+        "edition": inferred_edition,
+        "profile": profile,
+        "stage2": {
+            "emb_dim": int(s2_cfg["emb_dim"]),
+            "channels": int(s2_cfg["channels"]),
+            "kernel": int(s2_cfg["kernel"]),
+            "vocab_size": int(s2_emb.shape[0]),
+            "dilations": dilations,
+        },
+        "stage3": {
+            "d_model": int(s3_cfg["d_model"]),
+            "sub_dim": int(s3_cfg.get("sub_dim", 64)),
+            "aff_dim": int(s3_cfg.get("aff_dim", 32)),
+            "ffn_dim": ffn_dim,
+            "head_dim": int(s3_cfg.get("head_dim", 128)),
+            "n_layers": n_layers,
+            "n_heads": int(s3_cfg.get("n_heads", 8)),
+            "sub_vocab_size": int(tensors["s3.sub_emb.weight"].shape[0]),
+            "aff_vocab_size": int(tensors["s3.aff_emb.weight"].shape[0]),
+        },
+        "routing": {
+            "stage2_temp": float(s3_rt.get("stage2_temp", 1.2)),
+            "stage3_temp": float(s3_rt.get("stage3_temp", 1.0)),
+            "homograph_soft_beta": float(s3_rt.get("homograph_soft_beta", 999.0)),
+            "oov_margin_tau": float(s3_rt.get("oov_margin_tau", 0.0)),
+            "oov_ctx_lambda": float(s3_rt.get("oov_ctx_lambda", 0.0)),
+            "unambig_override_tau": float(s3_rt.get("unambig_override_tau", 1.01)),
+        },
+        "source_model": "314rock/TinyAccentor",
+        "source_file": tacc_path.name,
+        "source_sha256": tacc_sha256,
+        "license": "Apache-2.0",
+        "attribution": "TinyAccentor v5 by 314rock (Apache-2.0 engine; see THIRD_PARTY_NOTICES.md for model lexical data licenses); packaged for P-Run in PRK v1.",
+    }
+
+    dir_buf = bytearray()
+    size_by_kind: Counter[int] = Counter()
+    count_by_kind: Counter[int] = Counter()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=output.parent, prefix=output.name + ".data.", delete=False) as data_tmp:
+        data_tmp_path = Path(data_tmp.name)
+    try:
+        with data_tmp_path.open("wb") as df:
+            keys = sorted(tensors.keys())
+            dir_buf += struct.pack("<I", len(keys))
+            rel_offset = 0
+            for name in keys:
+                arr = tensors[name]
+                kind = select_tinyaccent_kind(name, tuple(arr.shape), profile, overrides)
+                payload, stored_rows, stored_width, tflags = pack_tensor(arr, kind)
+
+                pad_bytes = align64(rel_offset) - rel_offset
+                if pad_bytes:
+                    df.write(b"\0" * pad_bytes)
+                    rel_offset += pad_bytes
+                df.write(payload)
+                data_len = len(payload)
+
+                name_raw = name.encode("utf-8")
+                dir_buf += struct.pack("<H", len(name_raw))
+                dir_buf += name_raw
+                dir_buf += struct.pack("<BBH", kind, arr.ndim, tflags)
+                for dim in arr.shape:
+                    dir_buf += struct.pack("<I", int(dim))
+                dir_buf += struct.pack("<IIQQ", stored_rows, stored_width, rel_offset, data_len)
+
+                rel_offset += data_len
+                size_by_kind[kind] += data_len
+                count_by_kind[kind] += 1
+
+        quant_meta = {
+            "profile": profile,
+            "edition": inferred_edition,
+            "overrides": {p: KIND_NAMES[k] for p, k in overrides},
+            "source_model": "314rock/TinyAccentor",
+            "source_sha256": tacc_sha256,
+            "license": "Apache-2.0",
+            "aux_bytes": len(aux_bytes),
+            "bytes_by_kind": {KIND_NAMES[k]: v for k, v in sorted(size_by_kind.items())},
+            "tensors_by_kind": {KIND_NAMES[k]: v for k, v in sorted(count_by_kind.items())},
+        }
+        sections: list[tuple[int, bytes | None]] = [
+            (SEC_MODEL_CONFIG, json.dumps(model_config, separators=(",", ":")).encode("utf-8")),
+            (SEC_QUANT_META, json.dumps(quant_meta, separators=(",", ":")).encode("utf-8")),
+            (SEC_AUTHOR, PRK_AUTHOR),
+            (SEC_AUX_DATA, aux_bytes),
+            (SEC_TENSOR_DIR, bytes(dir_buf)),
+            (SEC_TENSOR_DATA, None),
+        ]
+        write_prk_file(output, ARCH_TINYACCENT_V1, 0, sections, data_tmp_path)
+    finally:
+        data_tmp_path.unlink(missing_ok=True)
+
+    info = read_prk_summary(output)
+    assert info["author_bytes"] == PRK_AUTHOR
+    out_mib = output.stat().st_size / (1024 * 1024)
+    print(
+        f"{output}: {out_mib:.2f} MiB (PRK v1, arch=tinyaccent-v1, edition={inferred_edition}, "
+        f"profile={profile}, aux={len(aux_bytes)/2**20:.2f} MiB, tensors={info['tensor_count']} {info['tensors_by_kind']}, "
+        f"author=314rock)"
+    )
+
+
+def select_lilstressor_kind(
+    name: str,
+    shape: tuple[int, ...],
+    profile: str,
+    overrides: list[tuple[str, int]],
+) -> int:
+    # Always F32 for 1D tensors, depthwise convs ([C, K]), tiny pos embeddings & scalar/small heads
+    if len(shape) == 1:
+        return KIND_F32
+    if ".branches." in name or ".conv_dw." in name:
+        return KIND_F32
+    if name in (
+        "char_encoder.pos_start_emb.weight",
+        "char_encoder.pos_end_emb.weight",
+        "char_encoder.flag_proj.weight",
+        "char_encoder.pool_attn.weight",
+        "stress_head.primary_proj.weight",
+        "stress_head.no_stress_proj.weight",
+    ):
+        return KIND_F32
+    if math.prod(shape) < 4096:
+        return KIND_F32
+
+    matched_override = None
+    best_len = -1
+    for prefix, kind in overrides:
+        if name.startswith(prefix) and len(prefix) > best_len:
+            matched_override = kind
+            best_len = len(prefix)
+    if matched_override is not None:
+        return matched_override
+
+    if profile == "fp32":
+        return KIND_F32
+    if profile == "fp16":
+        return KIND_F16
+    if name == "char_encoder.char_emb.weight":
+        return KIND_F16
+
+    if profile in ("q8", "quality"):
+        return KIND_Q8
+    if profile == "balanced":
+        # Q4 on hash tables (32 MiB -> 4.5 MiB) + FFN; Q8 on attention, char_encoder, word_fuse, stress_head
+        if name.startswith("hash_embedder.") or ".w_gate_up." in name or ".w_down." in name:
+            return KIND_Q4
+        return KIND_Q8
+    if profile == "compact":
+        # Q4 on hash tables + all transformer layers; Q8 on char_encoder, word_fuse, stress_head
+        if name.startswith("hash_embedder.") or name.startswith("transformer."):
+            return KIND_Q4
+        return KIND_Q8
+    if profile == "small":
+        # Q4 on everything >= 4096 params except char_emb (F16) and tiny heads (F32)
+        return KIND_Q4
+    raise ValueError(f"unknown lilstressor profile {profile!r}")
+
+
+def export_lilstressor_prk(
+    pt_path: Path,
+    cfg_path: Path,
+    output: Path,
+    profile: str,
+    overrides: list[tuple[str, int]],
+    source_rev: str,
+    smooth_scales_path: Path | None = None,
+) -> None:
+    """Export LilStressor v22 PyTorch checkpoint to PRK v1 (`ARCH_LILSTRESSOR_V1`)."""
+    import numpy as np
+    import torch
+
+    ckpt = torch.load(str(pt_path), map_location="cpu", weights_only=False)
+    state = ckpt.get("ema_model") or ckpt.get("model") or ckpt.get("state_dict") or ckpt
+    hf_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    pt_sha256 = hashlib.sha256(pt_path.read_bytes()).hexdigest()
+
+    tensors: dict[str, np.ndarray] = {}
+    for name, val in state.items():
+        # Skip train-only morphology heads & unused secondary stress projection
+        if name.startswith("morph_head.") or name.startswith("stress_head.secondary_proj."):
+            continue
+        arr = val.detach().float().cpu().numpy().copy()
+        # Squeeze depthwise Conv1d weights [C, 1, K] -> [C, K]
+        if arr.ndim == 3 and arr.shape[1] == 1 and (".branches." in name or ".conv_dw." in name):
+            arr = arr[:, 0, :]
+        tensors[name] = np.ascontiguousarray(arr, dtype=np.float32)
+
+    # Optional zero-cost SmoothQuant static channel scaling folded into RMSNorm + Linear weights
+    smooth_applied = []
+    if smooth_scales_path is not None:
+        sm = json.loads(smooth_scales_path.read_text(encoding="utf-8"))
+        for key, s_list in sm.items():
+            s = np.asarray(s_list, dtype=np.float32)
+            if key.endswith(".attn_norm"):
+                p = key[: -len(".attn_norm")]
+                tensors[f"{p}.attn_norm.weight"] = tensors[f"{p}.attn_norm.weight"] / s
+                tensors[f"{p}.qkv.weight"] = tensors[f"{p}.qkv.weight"] * s[None, :]
+                tensors[f"{p}.attn_gate.weight"] = tensors[f"{p}.attn_gate.weight"] * s[None, :]
+                smooth_applied.append(key)
+            elif key.endswith(".ffn_norm"):
+                p = key[: -len(".ffn_norm")]
+                tensors[f"{p}.ffn_norm.weight"] = tensors[f"{p}.ffn_norm.weight"] / s
+                tensors[f"{p}.w_gate_up.weight"] = tensors[f"{p}.w_gate_up.weight"] * s[None, :]
+                smooth_applied.append(key)
+
+    model_config = {
+        "arch": "lilstressor-v1",
+        "version": hf_cfg.get("version", "v22-pure-dense"),
+        "profile": profile,
+        "vocab_size": int(hf_cfg["vocab_size"]),
+        "max_word_chars": int(hf_cfg["max_word_chars"]),
+        "d_char": int(hf_cfg["d_char"]),
+        "char_conv_layers": int(hf_cfg["char_conv_layers"]),
+        "d_word_char": int(hf_cfg["d_word_char"]),
+        "word_buckets": int(hf_cfg["word_buckets"]),
+        "ngram_buckets": int(hf_cfg["ngram_buckets"]),
+        "d_hash": int(hf_cfg["d_hash"]),
+        "d_model": int(hf_cfg["d_model"]),
+        "n_layers": int(hf_cfg["n_layers"]),
+        "n_heads": int(hf_cfg["n_heads"]),
+        "d_ff": int(hf_cfg["d_ff"]),
+        "max_seq_words": int(hf_cfg["max_seq_words"]),
+        "stress_conv_layers": int(hf_cfg["stress_conv_layers"]),
+        "local_conv_kernel": int(hf_cfg["local_conv_kernel"]),
+        "rope_base_local": float(hf_cfg["rope_base_local"]),
+        "rope_base_global": float(hf_cfg["rope_base_global"]),
+        "source_model": "skypro1111/lilstressor-uk",
+        "source_rev": source_rev,
+        "source_sha256": pt_sha256,
+        "license": "Apache-2.0",
+        "code_license": "MIT",
+        "attribution": "Original lilstressor-uk model by Serhii Kravchenko (skypro1111, Apache-2.0 weights / MIT code); quantized and packaged for P-Run in PRK v1.",
+    }
+
+    dir_buf = bytearray()
+    size_by_kind: Counter[int] = Counter()
+    count_by_kind: Counter[int] = Counter()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=output.parent, prefix=output.name + ".data.", delete=False) as data_tmp:
+        data_tmp_path = Path(data_tmp.name)
+    try:
+        with data_tmp_path.open("wb") as df:
+            keys = sorted(tensors.keys())
+            dir_buf += struct.pack("<I", len(keys))
+            rel_offset = 0
+            for name in keys:
+                arr = tensors[name]
+                kind = select_lilstressor_kind(name, tuple(arr.shape), profile, overrides)
+                payload, stored_rows, stored_width, tflags = pack_tensor(arr, kind)
+                pad_bytes = align64(rel_offset) - rel_offset
+                if pad_bytes:
+                    df.write(b"\0" * pad_bytes)
+                    rel_offset += pad_bytes
+                df.write(payload)
+                data_len = len(payload)
+
+                name_raw = name.encode("utf-8")
+                dir_buf += struct.pack("<H", len(name_raw))
+                dir_buf += name_raw
+                dir_buf += struct.pack("<BBH", kind, arr.ndim, tflags)
+                for dim in arr.shape:
+                    dir_buf += struct.pack("<I", int(dim))
+                dir_buf += struct.pack("<IIQQ", stored_rows, stored_width, rel_offset, data_len)
+
+                rel_offset += data_len
+                size_by_kind[kind] += data_len
+                count_by_kind[kind] += 1
+
+        quant_meta = {
+            "profile": profile,
+            "overrides": {p: KIND_NAMES[k] for p, k in overrides},
+            "smooth_quant": bool(smooth_applied),
+            "smooth_layers": len(smooth_applied),
+            "source_repo": "skypro1111/lilstressor-uk",
+            "source_rev": source_rev,
+            "source_sha256": pt_sha256,
+            "license": "Apache-2.0",
+            "bytes_by_kind": {KIND_NAMES[k]: v for k, v in sorted(size_by_kind.items())},
+            "tensors_by_kind": {KIND_NAMES[k]: v for k, v in sorted(count_by_kind.items())},
+        }
+        sections: list[tuple[int, bytes | None]] = [
+            (SEC_MODEL_CONFIG, json.dumps(model_config, separators=(",", ":")).encode("utf-8")),
+            (SEC_QUANT_META, json.dumps(quant_meta, separators=(",", ":")).encode("utf-8")),
+            (SEC_AUTHOR, PRK_AUTHOR),
+            (SEC_TENSOR_DIR, bytes(dir_buf)),
+            (SEC_TENSOR_DATA, None),
+        ]
+        write_prk_file(output, ARCH_LILSTRESSOR_V1, 0, sections, data_tmp_path)
+    finally:
+        data_tmp_path.unlink(missing_ok=True)
+
+    info = read_prk_summary(output)
+    assert info["author_bytes"] == PRK_AUTHOR
+    out_mib = output.stat().st_size / (1024 * 1024)
+    print(
+        f"{output}: {out_mib:.2f} MiB (PRK v1, arch=lilstressor-v1, profile={profile}, "
+        f"smooth={len(smooth_applied)}, tensors={info['tensor_count']} {info['tensors_by_kind']}, author=314rock)"
+    )
+
+
+def select_lilnormalizer_kind(
+    name: str,
+    shape: tuple[int, ...],
+    profile: str,
+    overrides: list[tuple[str, int]],
+) -> int:
+    # Always F32 for 1D tensors, depthwise convs, small span position embeddings, and tiny heads
+    if len(shape) == 1:
+        return KIND_F32
+    if ".stem.convs." in name:
+        return KIND_F32
+    if name in (
+        "part1.tag_head.weight",
+        "part1.pooler.score.weight",
+        "part1.cls_head.3.weight",
+        "part3.class_emb.weight",
+        "part3.in_span.weight",
+        "part3.rel_start.weight",
+        "part3.rel_end.weight",
+        "part3.ctx_dist.weight",
+    ) or name.startswith("part2.heads."):
+        return KIND_F32
+    if math.prod(shape) < 4096:
+        return KIND_F32
+
+    matched_override = None
+    best_len = -1
+    for prefix, kind in overrides:
+        if name.startswith(prefix) and len(prefix) > best_len:
+            matched_override = kind
+            best_len = len(prefix)
+    if matched_override is not None:
+        return matched_override
+
+    if profile == "fp32":
+        return KIND_F32
+    if profile == "fp16":
+        return KIND_F16
+    # Protect char embeddings / tied output lm_head in F16 (0.33 MiB each, critical for exact spelling!)
+    if name in ("part1.emb.weight", "part3.tok.weight"):
+        return KIND_F16
+
+    if profile in ("q8", "quality"):
+        return KIND_Q8
+    if profile == "balanced":
+        # Q4 on encoder & decoder FFNs + Part 2 MLP; Q8 on attention & stem proj
+        if ".ff." in name or name.startswith("part2.mlp.") or name == "part1.cls_head.0.weight":
+            return KIND_Q4
+        return KIND_Q8
+    if profile == "compact":
+        # Q4 on all encoder & decoder transformer layers + Part 2 MLP; Q8 on stem/form_hid/form_out
+        if (
+            name.startswith("part1.layers.")
+            or name.startswith("part3.layers.")
+            or name.startswith("part2.mlp.")
+            or name == "part1.cls_head.0.weight"
+        ):
+            return KIND_Q4
+        return KIND_Q8
+    raise ValueError(f"unknown lilnormalizer profile {profile!r}")
+
+
+def export_lilnormalizer_prk(
+    pt_path: Path,
+    onnx_cfg_path: Path,
+    output: Path,
+    profile: str,
+    overrides: list[tuple[str, int]],
+    source_rev: str,
+    smooth_scales_path: Path | None = None,
+) -> None:
+    """Export LilNormalizer v11 PyTorch checkpoint + ONNX config to PRK v1 (`ARCH_LILNORMALIZER_V1`)."""
+    import numpy as np
+    import torch
+
+    ckpt = torch.load(str(pt_path), map_location="cpu", weights_only=False)
+    state = ckpt.get("model") or ckpt.get("state_dict") or ckpt
+    pt_cfg = ckpt.get("cfg") or {}
+    onnx_cfg = json.loads(onnx_cfg_path.read_text(encoding="utf-8"))
+    pt_sha256 = hashlib.sha256(pt_path.read_bytes()).hexdigest()
+
+    # Verify weight tying before skipping part3.out.weight
+    if "part3.out.weight" in state and "part3.tok.weight" in state:
+        if not torch.equal(state["part3.out.weight"], state["part3.tok.weight"]):
+            raise RuntimeError("expected part3.out.weight to be tied to part3.tok.weight!")
+
+    tensors: dict[str, np.ndarray] = {}
+    for name, val in state.items():
+        # Skip tied decoder output projection (reuses part3.tok.weight) and CRF params (stored in config JSON)
+        if name == "part3.out.weight" or name.startswith("part1.crf.") or name.startswith("rope."):
+            continue
+        arr = val.detach().float().cpu().numpy().copy()
+        if arr.ndim == 3 and arr.shape[1] == 1 and ".stem.convs." in name:
+            arr = arr[:, 0, :]
+        tensors[name] = np.ascontiguousarray(arr, dtype=np.float32)
+
+    # Optional zero-cost SmoothQuant static channel scaling folded into LayerNorm (weight+bias) + Linear weights
+    smooth_applied = []
+    if smooth_scales_path is not None:
+        sm = json.loads(smooth_scales_path.read_text(encoding="utf-8"))
+        for key, s_list in sm.items():
+            s = np.asarray(s_list, dtype=np.float32)
+            if key == "part3.mem_ln":
+                tensors["part3.mem_ln.weight"] = tensors["part3.mem_ln.weight"] / s
+                tensors["part3.mem_ln.bias"] = tensors["part3.mem_ln.bias"] / s
+                for li in range(int(onnx_cfg["dec_layers"])):
+                    tensors[f"part3.layers.{li}.cross.kv.weight"] = (
+                        tensors[f"part3.layers.{li}.cross.kv.weight"] * s[None, :]
+                    )
+                smooth_applied.append(key)
+            elif key.startswith("part1.layers.") and key.endswith(".ln1"):
+                p = key[:-4]
+                tensors[f"{p}.ln1.weight"] = tensors[f"{p}.ln1.weight"] / s
+                tensors[f"{p}.ln1.bias"] = tensors[f"{p}.ln1.bias"] / s
+                tensors[f"{p}.attn.qkv.weight"] = tensors[f"{p}.attn.qkv.weight"] * s[None, :]
+                smooth_applied.append(key)
+            elif key.startswith("part1.layers.") and key.endswith(".ln2"):
+                p = key[:-4]
+                tensors[f"{p}.ln2.weight"] = tensors[f"{p}.ln2.weight"] / s
+                tensors[f"{p}.ln2.bias"] = tensors[f"{p}.ln2.bias"] / s
+                tensors[f"{p}.ff.0.weight"] = tensors[f"{p}.ff.0.weight"] * s[None, :]
+                smooth_applied.append(key)
+            elif key.startswith("part3.layers.") and key.endswith(".ln1"):
+                p = key[:-4]
+                tensors[f"{p}.ln1.weight"] = tensors[f"{p}.ln1.weight"] / s
+                tensors[f"{p}.ln1.bias"] = tensors[f"{p}.ln1.bias"] / s
+                tensors[f"{p}.self_attn.qkv.weight"] = tensors[f"{p}.self_attn.qkv.weight"] * s[None, :]
+                smooth_applied.append(key)
+            elif key.startswith("part3.layers.") and key.endswith(".ln2"):
+                p = key[:-4]
+                tensors[f"{p}.ln2.weight"] = tensors[f"{p}.ln2.weight"] / s
+                tensors[f"{p}.ln2.bias"] = tensors[f"{p}.ln2.bias"] / s
+                tensors[f"{p}.cross.q.weight"] = tensors[f"{p}.cross.q.weight"] * s[None, :]
+                smooth_applied.append(key)
+            elif key.startswith("part3.layers.") and key.endswith(".ln3"):
+                p = key[:-4]
+                tensors[f"{p}.ln3.weight"] = tensors[f"{p}.ln3.weight"] / s
+                tensors[f"{p}.ln3.bias"] = tensors[f"{p}.ln3.bias"] / s
+                tensors[f"{p}.ff.0.weight"] = tensors[f"{p}.ff.0.weight"] * s[None, :]
+                smooth_applied.append(key)
+
+    attr_sizes = [len(v) for v in onnx_cfg["taxonomy"]["attr_values"]]
+    model_config = {
+        "arch": "lilnormalizer-v11",
+        "version": onnx_cfg.get("version", "v11"),
+        "step": int(onnx_cfg.get("step", 15000)),
+        "profile": profile,
+        "vocab_size": int(onnx_cfg["vocab_size"]),
+        "vocab_chars": onnx_cfg["vocab_chars"],
+        "d": int(onnx_cfg["d"]),
+        "heads": int(onnx_cfg["heads"]),
+        "dh": int(onnx_cfg["dh"]),
+        "ff": int(pt_cfg.get("ff", 1024)),
+        "enc_layers": int(onnx_cfg["enc_layers"]),
+        "dec_layers": int(onnx_cfg["dec_layers"]),
+        "ctx": int(onnx_cfg["ctx"]),
+        "rel_max": int(pt_cfg.get("rel_max", 63)),
+        "max_len": int(onnx_cfg["max_len"]),
+        "overlap": int(onnx_cfg["overlap"]),
+        "max_decode": int(onnx_cfg["max_decode"]),
+        "n_classes": len(onnx_cfg["taxonomy"]["classes"]),
+        "part2_hidden": int(pt_cfg.get("part2_hidden", 384)),
+        "attr_sizes": attr_sizes,
+        "conv_kernels": list(pt_cfg.get("conv_kernels", [3, 5, 7])),
+        "crf": onnx_cfg["crf"],
+        "source_model": "skypro1111/lilnormalizer-uk",
+        "source_rev": source_rev,
+        "source_sha256": pt_sha256,
+        "license": "Apache-2.0",
+        "code_license": "MIT",
+        "attribution": "Original lilnormalizer-uk v11 model by Serhii Kravchenko (skypro1111, Apache-2.0 weights / MIT code); quantized and packaged for P-Run in PRK v1.",
+    }
+
+    dir_buf = bytearray()
+    size_by_kind: Counter[int] = Counter()
+    count_by_kind: Counter[int] = Counter()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=output.parent, prefix=output.name + ".data.", delete=False) as data_tmp:
+        data_tmp_path = Path(data_tmp.name)
+    try:
+        with data_tmp_path.open("wb") as df:
+            keys = sorted(tensors.keys())
+            dir_buf += struct.pack("<I", len(keys))
+            rel_offset = 0
+            for name in keys:
+                arr = tensors[name]
+                kind = select_lilnormalizer_kind(name, tuple(arr.shape), profile, overrides)
+                payload, stored_rows, stored_width, tflags = pack_tensor(arr, kind)
+                pad_bytes = align64(rel_offset) - rel_offset
+                if pad_bytes:
+                    df.write(b"\0" * pad_bytes)
+                    rel_offset += pad_bytes
+                df.write(payload)
+                data_len = len(payload)
+
+                name_raw = name.encode("utf-8")
+                dir_buf += struct.pack("<H", len(name_raw))
+                dir_buf += name_raw
+                dir_buf += struct.pack("<BBH", kind, arr.ndim, tflags)
+                for dim in arr.shape:
+                    dir_buf += struct.pack("<I", int(dim))
+                dir_buf += struct.pack("<IIQQ", stored_rows, stored_width, rel_offset, data_len)
+
+                rel_offset += data_len
+                size_by_kind[kind] += data_len
+                count_by_kind[kind] += 1
+
+        quant_meta = {
+            "profile": profile,
+            "overrides": {p: KIND_NAMES[k] for p, k in overrides},
+            "smooth_quant": bool(smooth_applied),
+            "smooth_layers": len(smooth_applied),
+            "source_repo": "skypro1111/lilnormalizer-uk",
+            "source_rev": source_rev,
+            "source_sha256": pt_sha256,
+            "license": "Apache-2.0",
+            "bytes_by_kind": {KIND_NAMES[k]: v for k, v in sorted(size_by_kind.items())},
+            "tensors_by_kind": {KIND_NAMES[k]: v for k, v in sorted(count_by_kind.items())},
+        }
+        sections: list[tuple[int, bytes | None]] = [
+            (SEC_MODEL_CONFIG, json.dumps(model_config, separators=(",", ":")).encode("utf-8")),
+            (SEC_QUANT_META, json.dumps(quant_meta, separators=(",", ":")).encode("utf-8")),
+            (SEC_AUTHOR, PRK_AUTHOR),
+            (SEC_TENSOR_DIR, bytes(dir_buf)),
+            (SEC_TENSOR_DATA, None),
+        ]
+        write_prk_file(output, ARCH_LILNORMALIZER_V1, 0, sections, data_tmp_path)
+    finally:
+        data_tmp_path.unlink(missing_ok=True)
+
+    info = read_prk_summary(output)
+    assert info["author_bytes"] == PRK_AUTHOR
+    out_mib = output.stat().st_size / (1024 * 1024)
+    print(
+        f"{output}: {out_mib:.2f} MiB (PRK v1, arch=lilnormalizer-v11, profile={profile}, "
+        f"smooth={len(smooth_applied)}, tensors={info['tensor_count']} {info['tensors_by_kind']}, author=314rock)"
+    )
+
+
 def read_prk_summary(prk_path: Path, verify_hashes: list[str] | None = None) -> dict:
     raw = prk_path.read_bytes()
     if len(raw) < 32 or raw[:4] != PRK_MAGIC:
@@ -574,7 +1372,7 @@ def parse_override(raw: str) -> tuple[str, int]:
 
 def main() -> None:
     # Backwards-compatible shorthand: `export_prk.py <mlx_dir> <out.prk> [--profile ...]`
-    if len(sys.argv) >= 3 and sys.argv[1] not in ("holos", "inspect", "-h", "--help"):
+    if len(sys.argv) >= 3 and sys.argv[1] not in ("holos", "tinyaccent", "lilstressor", "lilnormalizer", "inspect", "-h", "--help"):
         sys.argv.insert(1, "holos")
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -601,12 +1399,73 @@ def main() -> None:
         help="Pinned Hugging Face revision SHA recorded in MODEL_CONFIG / QUANT_META",
     )
 
+    p_ta = sub.add_parser("tinyaccent", help="Export TinyAccentor v5 .tacc bundle to PRK v1 (.prk)")
+    p_ta.add_argument("input_tacc", type=Path, help="Input .tacc file (Extended v5 or Standard v5)")
+    p_ta.add_argument("output_prk", type=Path, help="Output .prk file")
+    p_ta.add_argument(
+        "--profile",
+        choices=("fp32", "fp16", "q8", "quality", "balanced", "compact"),
+        default="quality",
+    )
+    p_ta.add_argument("--edition", default=None, help="Edition tag (e.g. extended-v5 or standard-v5)")
+    p_ta.add_argument(
+        "--override",
+        action="append",
+        type=parse_override,
+        default=[],
+        help="Per-prefix quantization override, e.g. --override s3.sub_emb=q4",
+    )
+
+    p_ls = sub.add_parser("lilstressor", help="Export LilStressor v22 PyTorch checkpoint to PRK v1 (.prk)")
+    p_ls.add_argument("input_pt", type=Path, help="Input PyTorch checkpoint (stressor_v22_pure_dense_last.pt)")
+    p_ls.add_argument("config_json", type=Path, help="HF config.json")
+    p_ls.add_argument("output_prk", type=Path, help="Output .prk file")
+    p_ls.add_argument(
+        "--profile",
+        choices=("fp32", "fp16", "q8", "quality", "balanced", "compact", "small"),
+        default="balanced",
+    )
+    p_ls.add_argument("--override", action="append", type=parse_override, default=[])
+    p_ls.add_argument("--smooth-scales", type=Path, default=None, help="Optional SmoothQuant channel scales JSON")
+    p_ls.add_argument(
+        "--source-rev",
+        default="b34b5e5cdc797c9fb27a0799e39d0e1d81893f5e",
+        help="Pinned skypro1111/lilstressor-uk revision SHA",
+    )
+
+    p_ln = sub.add_parser("lilnormalizer", help="Export LilNormalizer v11 PyTorch checkpoint to PRK v1 (.prk)")
+    p_ln.add_argument("input_pt", type=Path, help="Input PyTorch checkpoint (best.pt)")
+    p_ln.add_argument("onnx_config_json", type=Path, help="HF onnx/config.json")
+    p_ln.add_argument("output_prk", type=Path, help="Output .prk file")
+    p_ln.add_argument(
+        "--profile",
+        choices=("fp32", "fp16", "q8", "quality", "balanced", "compact"),
+        default="balanced",
+    )
+    p_ln.add_argument("--override", action="append", type=parse_override, default=[])
+    p_ln.add_argument("--smooth-scales", type=Path, default=None, help="Optional SmoothQuant channel scales JSON")
+    p_ln.add_argument(
+        "--source-rev",
+        default="d3c45bc88f170393ed804bd13e67a927896b3b5a",
+        help="Pinned skypro1111/lilnormalizer-uk revision SHA",
+    )
+
     p_insp = sub.add_parser("inspect", help="Inspect a .prk file and verify its 314rock author tag")
     p_insp.add_argument("prk_file", type=Path, help="Input .prk file")
 
     args = parser.parse_args()
     if args.cmd == "holos":
         export_holos_prk(args.mlx_dir, args.output, args.profile, args.override, args.source_rev)
+    elif args.cmd == "tinyaccent":
+        export_tinyaccent_prk(args.input_tacc, args.output_prk, args.profile, args.override, args.edition)
+    elif args.cmd == "lilstressor":
+        export_lilstressor_prk(
+            args.input_pt, args.config_json, args.output_prk, args.profile, args.override, args.source_rev, args.smooth_scales
+        )
+    elif args.cmd == "lilnormalizer":
+        export_lilnormalizer_prk(
+            args.input_pt, args.onnx_config_json, args.output_prk, args.profile, args.override, args.source_rev, args.smooth_scales
+        )
     elif args.cmd == "inspect":
         info = read_prk_summary(args.prk_file)
         ok = info["author_bytes"] == PRK_AUTHOR

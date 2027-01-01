@@ -11,8 +11,13 @@ mod wasm;
 pub(crate) struct Kernels {
     pub(crate) pool: Pool,
     pub(crate) dot: Dot,
-    #[cfg(feature = "holos")]
-    pub(crate) holos_integer: bool,
+    #[cfg(any(
+        feature = "holos",
+        feature = "tinyaccent",
+        feature = "lilstressor",
+        feature = "lilnormalizer"
+    ))]
+    pub(crate) use_integer: bool,
 }
 
 impl Kernels {
@@ -20,8 +25,13 @@ impl Kernels {
         Self {
             pool: Pool::new(threads),
             dot: Dot::new(),
-            #[cfg(feature = "holos")]
-            holos_integer: false,
+            #[cfg(any(
+                feature = "holos",
+                feature = "tinyaccent",
+                feature = "lilstressor",
+                feature = "lilnormalizer"
+            ))]
+            use_integer: false,
         }
     }
 }
@@ -133,6 +143,7 @@ fn quant_value(kind: Kind, block: &[u8], i: usize) -> f32 {
 
 impl Dot {
     #[cfg(target_arch = "x86_64")]
+    #[allow(dead_code)]
     pub(crate) fn supports_avx2(self) -> bool {
         self.avx2
     }

@@ -1,7 +1,7 @@
 // Smart Auto Runtime: capability detection, autonomous WASM micro-probe calibration,
 // hysteresis-based selection, local versioned caching, and safe fallback.
 
-export const RUNTIME_VERSION = "0.1.0-alpha";
+export const RUNTIME_VERSION = "0.2.0-alpha";
 export const PROBE_VERSION = 1;
 export const AUTO_CACHE_PREFIX = "p-run:auto:v1:";
 export const DEFAULT_CALIBRATION_BUDGET_MS = 1500;

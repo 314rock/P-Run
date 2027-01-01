@@ -13,7 +13,7 @@ RUSTUP_TOOLCHAIN=1.100.0 python scripts/build-web.py --require-threads
 python -m http.server --bind 127.0.0.1 --directory web 8000
 ```
 
-The shared-memory builds rebuild Rust's standard library with `nightly-2026-11-29` and `rust-src`. For stable-only builds, install the `wasm32-unknown-unknown` target and pass `--no-threads`. For specialized single-architecture WASM builds, pass `--variant supertonic` or `--variant holos` (default is `universal`).
+The shared-memory builds rebuild Rust's standard library with `nightly-2026-11-29` and `rust-src`. For stable-only builds, install the `wasm32-unknown-unknown` target and pass `--no-threads`. For specialized single-architecture WASM builds, pass `--variant supertonic`, `--variant holos`, `--variant tinyaccent`, `--variant lilstressor`, or `--variant lilnormalizer` (default is `universal`). Text-frontend models expose `p_run_session_process_text` / `p_run_free_text` over the C ABI WASM exports; the browser demo catalogue currently serves the 11 TTS profiles.
 
 Open the page and select **Local .prk** to load an existing model. For self-hosted profiles, place the `.prk` files under `web/assets/` and run `python scripts/web-models.py` to generate the catalogue. Use HTTPS for hosted Service Worker caching; localhost also works for development. [Local demo](http://127.0.0.1:8000/) · [Export instructions](quantization.md#export-a-model)
 
