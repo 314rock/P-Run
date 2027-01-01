@@ -15,30 +15,12 @@
       "types": "./p-run.d.mts",
       "import": "./p-run.mjs"
     },
-    "./player": {
-      "types": "./player.d.mts",
-      "import": "./player.mjs"
-    },
-    "./profiles": {
-      "types": "./profiles.d.mts",
-      "import": "./profiles.mjs"
-    },
-    "./segmenter": {
-      "types": "./segmenter.d.mts",
-      "import": "./segmenter.mjs"
-    },
-    "./auto": {
-      "types": "./auto.d.mts",
-      "import": "./auto.mjs"
-    },
-    "./worker": {
-      "types": "./worker.d.mts",
-      "import": "./worker.mjs"
-    },
-    "./wasm-worker": {
-      "types": "./wasm-worker.d.mts",
-      "import": "./wasm-worker.mjs"
-    },
+    "./player": "./player.mjs",
+    "./profiles": "./profiles.mjs",
+    "./segmenter": "./segmenter.mjs",
+    "./auto": "./auto.mjs",
+    "./worker": "./worker.mjs",
+    "./wasm-worker": "./wasm-worker.mjs",
     "./assets/*": "./assets/*"
   },
   "scripts": {
