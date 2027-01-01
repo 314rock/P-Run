@@ -1,10 +1,32 @@
-# P-Run
+<p align="center">
+  <img src="assets/banner.webp" alt="P-Run — Local AI inference runtime" width="100%">
+</p>
 
-**Run more. Use less.**
+<p align="center">
+  <a href="https://github.com/314rock/P-Run/actions/workflows/ci.yml"><img src="https://github.com/314rock/P-Run/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/314rock/P-Run/releases/tag/v0.2.0-alpha"><img src="https://img.shields.io/badge/release-v0.2.0--alpha-blue" alt="Release v0.2.0-alpha"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="License: Apache-2.0"></a>
+  <a href="Cargo.toml"><img src="https://img.shields.io/badge/rust-1.88%2B-orange" alt="Rust 1.88+"></a>
+  <a href="docs/browser.md"><img src="https://img.shields.io/badge/WebAssembly-SIMD128%20%7C%20Relaxed%20%7C%20Threads-654ff0" alt="WebAssembly"></a>
+  <a href="https://314rock.github.io/P-Run/"><img src="https://img.shields.io/badge/demo-live-brightgreen" alt="Live demo"></a>
+</p>
+
+<p align="center">
+  <strong>Run more. Use less.</strong>
+</p>
+
+<p align="center">
+  <a href="https://314rock.github.io/P-Run/">Live demo</a> ·
+  <a href="https://github.com/314rock/P-Run/releases">Releases</a> ·
+  <a href="https://huggingface.co/314rock/supertonic-3-prk">Supertonic 3 <code>.prk</code></a> ·
+  <a href="https://huggingface.co/314rock/holostts-prk">HolosTTS <code>.prk</code></a> ·
+  <a href="https://huggingface.co/314rock/tinyaccent-prk">TinyAccentor v5 <code>.prk</code></a> ·
+  <a href="https://huggingface.co/314rock/lilstressor-uk-prk">LilStressor v22 <code>.prk</code></a> ·
+  <a href="https://huggingface.co/314rock/lilnormalizer-uk-prk">LilNormalizer v11 <code>.prk</code></a> ·
+  <a href="docs/models.md">Model guide</a>
+</p>
 
 P-Run is a lightweight, dependency-free neural inference engine in Rust and WebAssembly. Built around the unified **PRK v1 (`.prk`)** container, it ships production runtimes for **Text-to-Speech** — **Supertonic 3** (31 languages, 10 voices, 44.1 kHz) and **HolosTTS** (Ukrainian, 27 voices, 24 kHz, built-in `ipa-uk` G2P) — and **Ukrainian TTS text frontends** — **TinyAccentor v5** (Extended & Standard lexical stress), **LilStressor-uk v22** (pure-neural contextual stress), and **LilNormalizer-uk v11** (pure-neural text normalization) — running entirely on CPU or in WebAssembly with zero cloud calls.
-
-[Live demo](https://314rock.github.io/P-Run/) · [Releases](https://github.com/314rock/P-Run/releases) · [Supertonic 3 `.prk`](https://huggingface.co/314rock/supertonic-3-prk) · [HolosTTS `.prk`](https://huggingface.co/314rock/holostts-prk) · [TinyAccentor v5 `.prk`](https://huggingface.co/314rock/tinyaccent-prk) · [LilStressor v22 `.prk`](https://huggingface.co/314rock/lilstressor-uk-prk) · [LilNormalizer v11 `.prk`](https://huggingface.co/314rock/lilnormalizer-uk-prk) · [Model guide](docs/models.md)
 
 ## Highlights
 
