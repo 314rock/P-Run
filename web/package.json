@@ -1,8 +1,11 @@
 {
   "name": "@314rock/p-run",
   "version": "0.2.1-alpha",
-  "description": "Zero-dependency browser SDK for P-Run local neural inference in WebAssembly (SIMD128, Relaxed SIMD, Threads, PRK v1).",
+  "description": "Zero-dependency browser SDK and WebAssembly binaries for P-Run local neural inference (SIMD128, Relaxed SIMD, Threads, PRK v1).",
   "license": "Apache-2.0",
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "sideEffects": false,
   "main": "./p-run.mjs",
@@ -17,9 +20,14 @@
     "./segmenter": "./segmenter.mjs",
     "./auto": "./auto.mjs",
     "./worker": "./worker.mjs",
+    "./wasm-worker": "./wasm-worker.mjs",
     "./assets/*": "./assets/*"
   },
+  "scripts": {
+    "prepack": "node -e \"const fs=require('node:fs');const req=['LICENSE','assets/p-run-simd128.wasm','assets/p-run-relaxed-simd.wasm','assets/p-run-relaxed-sdot.wasm','assets/p-run-simd128-threads.wasm','assets/p-run-relaxed-simd-threads.wasm','assets/p-run-relaxed-sdot-threads.wasm'];const missing=req.filter((f)=>!fs.existsSync(f)||fs.statSync(f).size===0);if(missing.length){console.error('Missing required package artifacts:',missing.join(', '));console.error('Run: python scripts/build-web.py --require-threads');process.exit(1);}\""
+  },
   "files": [
+    "LICENSE",
     "p-run.mjs",
     "p-run.d.mts",
     "auto.mjs",
@@ -52,7 +60,10 @@
     "streaming-tts",
     "offline",
     "supertonic",
-    "holostts"
+    "holostts",
+    "tinyaccent",
+    "lilstressor",
+    "lilnormalizer"
   ],
   "repository": {
     "type": "git",

@@ -4,7 +4,12 @@ export type AutoTuneMode = "auto" | "force" | "off";
 export type SelectionSource = "calibrated" | "cache" | "manual" | "fallback";
 export type SynthesisMode = "float" | "w4a8-asym" | "w4a8-sym";
 export type DenoisingSteps = 5 | 6 | 8;
-export type ModelArchitecture = "supertonic-3" | "holos-v1";
+export type ModelArchitecture =
+    | "supertonic-3"
+    | "holos-v1"
+    | "tinyaccent-v1"
+    | "lilstressor-v1"
+    | "lilnormalizer-v11";
 export type ProfileId =
     | "small"
     | "compact"

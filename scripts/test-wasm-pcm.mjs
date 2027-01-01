@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createReadStream, openAsBlob } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
@@ -78,9 +78,28 @@ function checkTolerance(pcm, reference, limits, label) {
         referenceEnergy += reference[i] ** 2;
     }
     const relativeRms = Math.sqrt(errorEnergy / referenceEnergy);
+    const snrDb = errorEnergy === 0 ? Infinity : 10 * Math.log10(referenceEnergy / errorEnergy);
     assert(peakAbs <= limits.peakAbs && relativeRms <= limits.relativeRms,
         `${label} PCM outside tolerance: peak ${peakAbs} (limit ${limits.peakAbs}), relative RMS ${relativeRms} (limit ${limits.relativeRms})`);
-    return `peak ${peakAbs.toPrecision(4)}, relative RMS ${relativeRms.toPrecision(4)}`;
+    return `peak ${peakAbs.toPrecision(4)}, relative RMS ${relativeRms.toPrecision(4)}, SNR ${Number.isFinite(snrDb) ? `${snrDb.toFixed(2)} dB` : "inf"}`;
+}
+
+async function verifyPinnedModel(modelUrl, expectedSha256, expectedBytes, label) {
+    if (expectedBytes !== undefined) {
+        const info = await stat(modelUrl);
+        assert.equal(info.size, expectedBytes, `${label}: expected ${expectedBytes} bytes (got ${info.size})`);
+    }
+    const hash = createHash("sha256");
+    for await (const chunk of createReadStream(modelUrl)) hash.update(chunk);
+    const actualSha = hash.digest("hex");
+    assert.equal(actualSha, expectedSha256, `${label}: use the pinned Compact PCM fixture model (got ${actualSha})`);
+}
+
+function configureNodeBrowserShims() {
+    globalThis.Worker = BrowserWorker;
+    globalThis.crossOriginIsolated = true;
+    // Exercise all helper counts even on smaller CI runners.
+    Object.defineProperty(globalThis, "navigator", { value: { hardwareConcurrency: 4 }, configurable: true });
 }
 
 if (isMainThread) {
@@ -89,15 +108,9 @@ if (isMainThread) {
         const model = process.env.PRUN_PCM_MODEL
             ? pathToFileURL(process.env.PRUN_PCM_MODEL)
             : new URL("../web/assets/supertonic-3-compact.prk", import.meta.url);
-        const hash = createHash("sha256");
-        for await (const chunk of createReadStream(model)) hash.update(chunk);
-        const actualSha = hash.digest("hex");
-        assert.equal(actualSha, fixture.modelSha256, `Use the pinned Compact PCM fixture model (got ${actualSha})`);
+        await verifyPinnedModel(model, fixture.modelSha256, fixture.modelBytes, "Supertonic 3");
 
-        globalThis.Worker = BrowserWorker;
-        globalThis.crossOriginIsolated = true;
-        // Exercise all helper counts even on smaller CI runners.
-        Object.defineProperty(globalThis, "navigator", { value: { hardwareConcurrency: 4 }, configurable: true });
+        configureNodeBrowserShims();
 
         const references = new Map();
         for (const simd of ["simd128", "relaxed-simd"]) {
@@ -145,6 +158,93 @@ if (isMainThread) {
             checkPcm({ pcm: corrupt, sampleRate: fixture.sampleRate }, fixture, "corruption control");
             assert.throws(() => checkHash(corrupt, fixture.simd128Sha256.float, "corruption control"), /PCM SHA-256 changed/);
             assert.throws(() => checkTolerance(corrupt, reference, fixture.relaxedSimdTolerance.float, "corruption control"), /PCM outside tolerance/);
+        });
+    });
+
+    test("HolosTTS Compact WASM PCM regression", { timeout: 240_000 }, async (t) => {
+        const fixture = JSON.parse(await readFile(new URL("./fixtures/wasm-pcm-holos.json", import.meta.url), "utf8"));
+        const model = process.env.PRUN_HOLOS_PCM_MODEL
+            ? pathToFileURL(process.env.PRUN_HOLOS_PCM_MODEL)
+            : new URL("../web/assets/holostts-compact.prk", import.meta.url);
+        await verifyPinnedModel(model, fixture.modelSha256, fixture.modelBytes, "HolosTTS Compact");
+
+        configureNodeBrowserShims();
+
+        let goldenFloatPcm = null;
+        const relaxedModeHashes = new Map();
+
+        for (const simd of ["simd128", "relaxed-simd"]) {
+            const expectedModes = fixture.supportedModes[simd];
+            for (const threads of [1, 2, 4]) {
+                await t.test(`holos ${simd} ${threads}t`, async (run) => {
+                    const engine = new PRun({ simd, threads, autoTune: "off" });
+                    try {
+                        const loaded = await engine.load(model);
+                        assert.equal(loaded.simd, simd);
+                        assert.equal(loaded.threads, threads);
+                        assert.equal(loaded.capabilities.architecture, fixture.architecture);
+                        assert.equal(loaded.capabilities.sampleRate, fixture.sampleRate);
+                        assert.deepEqual(loaded.capabilities.supportedModes, expectedModes, `holos ${simd} supportedModes`);
+
+                        const threadHashes = new Map();
+                        for (const mode of expectedModes) {
+                            const label = `holos ${simd} ${threads}t ${mode}`;
+                            const options = { ...fixture.options, mode };
+                            const audio = await engine.synthesize(fixture.text, options);
+                            assert.equal(audio.simd, simd, `${label} selected build`);
+                            assert.equal(audio.threads, threads, `${label} active threads`);
+                            checkPcm(audio, fixture, label);
+                            const hash = pcmHash(audio.pcm);
+                            threadHashes.set(mode, hash);
+
+                            if (simd === "simd128") {
+                                checkHash(audio.pcm, fixture.simd128Sha256[mode], label);
+                                if (threads === 1 && mode === "float") {
+                                    goldenFloatPcm = audio.pcm;
+                                    const alt = await engine.synthesize(fixture.text, { ...options, seed: fixture.alternateSeed });
+                                    checkPcm(alt, fixture, `${label} seed ${fixture.alternateSeed}`);
+                                    assert.notEqual(pcmHash(alt.pcm), hash, `${label}: changing seed must alter synthesized PCM`);
+                                }
+                            } else {
+                                assert(goldenFloatPcm, "The golden HolosTTS SIMD128 Float run must pass first");
+                                const metrics = checkTolerance(audio.pcm, goldenFloatPcm, fixture.relaxedSimdTolerance[mode], label);
+                                run.diagnostic(`${mode}: ${metrics}`);
+                                if (threads === 1) {
+                                    relaxedModeHashes.set(mode, hash);
+                                } else {
+                                    assert.equal(hash, relaxedModeHashes.get(mode), `${label} must stay bit-exact with 1t`);
+                                }
+                            }
+
+                            if (threads === 1) {
+                                const repeat = await engine.synthesize(fixture.text, options);
+                                checkPcm(repeat, fixture, `${label} repeat`);
+                                checkHash(repeat.pcm, hash, `${label} repeat`);
+                            }
+                        }
+
+                        if (simd === "relaxed-simd") {
+                            assert.equal(
+                                threadHashes.get("w4a8-sym"),
+                                threadHashes.get("w4a8-asym"),
+                                `holos ${simd} ${threads}t: w4a8-sym aliases the unified Holos integer kernel`,
+                            );
+                        }
+                    } finally {
+                        engine.dispose();
+                    }
+                });
+            }
+        }
+
+        await t.test("holos same-length corrupted PCM fails hash and tolerance gates", () => {
+            assert(goldenFloatPcm, "The golden HolosTTS SIMD128 Float run must pass first");
+            const corrupt = goldenFloatPcm.slice();
+            corrupt[Math.floor(corrupt.length / 2)] += 0.25;
+            checkPcm({ pcm: corrupt, sampleRate: fixture.sampleRate }, fixture, "holos corruption control");
+            assert.throws(() => checkHash(corrupt, fixture.simd128Sha256.float, "holos corruption control"), /PCM SHA-256 changed/);
+            assert.throws(() => checkTolerance(corrupt, goldenFloatPcm, fixture.relaxedSimdTolerance.float, "holos corruption control"), /PCM outside tolerance/);
+            assert.throws(() => checkTolerance(corrupt, goldenFloatPcm, fixture.relaxedSimdTolerance["w4a8-asym"], "holos integer corruption control"), /PCM outside tolerance/);
         });
     });
 }

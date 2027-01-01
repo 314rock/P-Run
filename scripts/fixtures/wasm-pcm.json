@@ -1,5 +1,17 @@
 {
-  "engineRevision": "2e6c3d923577c3b597753c08f9769697eba472a1",
+  "verifiedEngine": {
+    "repository": "314rock/P-Run",
+    "tag": "v0.2.1-alpha",
+    "revision": "29a920253c26f6118a4b4aa1062d47caf5b803de5f2a68d44560b281986a4b61"
+  },
+  "historicalOrigin": {
+    "repository": "314rock/tinytts",
+    "visibility": "private",
+    "revision": "2e6c3d923577c3b597753c08f9769697eba472a1",
+    "release": "v0.4.0-alpha",
+    "date": "2026-11-30",
+    "note": "Original SIMD128 Float32 PCM hashes were recorded in the private predecessor repository 314rock/tinytts (bit-exact with tinytts v0.3.0-alpha) on compact.st3 and preserved bit-for-bit after lossless PRK v1 repacking into supertonic-3-compact.prk."
+  },
   "modelUrl": "https://huggingface.co/314rock/supertonic-3-prk/resolve/01b3645b77d22abbe96d25c3e6b66697326eca56/supertonic-3-compact.prk",
   "modelSha256": "e2df8ba64eda4785d1c5e952183424fea23a1f95cc08f61207107f681a576c69",
   "text": "Привіт, світе! Сьогодні чудовий день.",
