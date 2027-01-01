@@ -4,7 +4,9 @@
 
 <p align="center">
   <a href="https://github.com/314rock/P-Run/actions/workflows/ci.yml"><img src="https://github.com/314rock/P-Run/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/package%20candidate-v0.2.2--alpha-blue" alt="Package candidate v0.2.2-alpha">
+  <a href="https://github.com/314rock/P-Run/releases/tag/v0.2.2-alpha"><img src="https://img.shields.io/badge/pre--release-v0.2.2--alpha-blue" alt="Pre-release v0.2.2-alpha"></a>
+  <a href="https://crates.io/crates/p-run/0.2.2-alpha"><img src="https://img.shields.io/badge/crates.io-v0.2.2--alpha-orange" alt="p-run on crates.io"></a>
+  <a href="https://www.npmjs.com/package/@314rock/p-run/v/0.2.2-alpha"><img src="https://img.shields.io/badge/npm-v0.2.2--alpha-red" alt="@314rock/p-run on npm"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="License: Apache-2.0"></a>
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/rust-1.88%2B-orange" alt="Rust 1.88+"></a>
   <a href="docs/browser.md"><img src="https://img.shields.io/badge/WebAssembly-SIMD128%20%7C%20Relaxed%20%7C%20Threads-654ff0" alt="WebAssembly"></a>
@@ -169,7 +171,7 @@ W4A8 accelerates eligible layers and can change pronunciation, timing, or prosod
 
 Requires stable Rust 1.88+.
 
-Once v0.2.2-alpha is published on crates.io, install the CLI with:
+Install the CLI from crates.io:
 
 ```bash
 cargo install p-run --version 0.2.2-alpha
@@ -249,7 +251,7 @@ fn main() -> Result<()> {
 
 ### Browser SDK (`@314rock/p-run`)
 
-Once v0.2.2-alpha is published on npm, install the SDK in your browser project:
+Install the SDK in your browser project:
 
 ```bash
 npm install @314rock/p-run@0.2.2-alpha
@@ -257,21 +259,41 @@ npm install @314rock/p-run@0.2.2-alpha
 
 Smart Auto Runtime probes SIMD and thread support once and caches the winning configuration, falling back to 1 thread when `SharedArrayBuffer` / cross-origin isolation is unavailable. [Full Browser SDK & deployment guide](https://github.com/314rock/P-Run/blob/main/docs/browser.md)
 
+Add a button to the page and run the JavaScript in a browser module.
+
+```html
+<button id="speak" type="button" disabled>Speak</button>
+```
+
 ```js
 import { AudioStreamPlayer, PRun } from "@314rock/p-run";
 
 const engine = new PRun();
 const player = new AudioStreamPlayer();
+const speak = document.querySelector("#speak");
 
-await engine.loadProfile("compact"); // or "holos-compact"
-await player.unlock();
-const stream = engine.synthesizeStream("Hello from P-Run in WebAssembly.", {
-    language: "en",
-    voice: "M1",
-    mode: "w4a8-sym",
-    steps: 6,
+speak.addEventListener("click", async () => {
+    speak.disabled = true;
+    try {
+        if (!(await player.unlock())) {
+            throw new Error("The browser could not start audio playback.");
+        }
+        const stream = engine.synthesizeStream("Hello from P-Run in WebAssembly.", {
+            language: "en",
+            voice: "M1",
+            mode: "w4a8-sym",
+            steps: 6,
+        });
+        await player.play(stream);
+    } catch (error) {
+        console.error(error);
+    } finally {
+        speak.disabled = false;
+    }
 });
-await player.play(stream);
+
+await engine.loadProfile("compact");
+speak.disabled = false;
 ```
 
 ---

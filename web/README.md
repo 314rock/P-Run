@@ -4,7 +4,7 @@ Zero-dependency browser SDK and Universal WebAssembly binaries for **P-Run** —
 
 ## Install
 
-Once v0.2.2-alpha is published on npm, install it in your browser project:
+Install the SDK in your browser project:
 
 ```bash
 npm install @314rock/p-run@0.2.2-alpha
@@ -27,22 +27,41 @@ With `public/` served at the site root, put this import map before the module sc
 
 ## Quick Start (Browser TTS)
 
+Add a button to the page and run the JavaScript in a browser module.
+
+```html
+<button id="speak" type="button" disabled>Speak</button>
+```
+
 ```js
 import { AudioStreamPlayer, PRun } from "@314rock/p-run";
 
 const engine = new PRun();
 const player = new AudioStreamPlayer();
+const speak = document.querySelector("#speak");
 
-await engine.loadProfile("compact"); // Supertonic 3 Compact (or "holos-compact" for Ukrainian HolosTTS)
-await player.unlock();
-
-const stream = engine.synthesizeStream("Hello from P-Run in WebAssembly.", {
-    language: "en",
-    voice: "M1",
-    mode: "w4a8-sym",
-    steps: 6,
+speak.addEventListener("click", async () => {
+    speak.disabled = true;
+    try {
+        if (!(await player.unlock())) {
+            throw new Error("The browser could not start audio playback.");
+        }
+        const stream = engine.synthesizeStream("Hello from P-Run in WebAssembly.", {
+            language: "en",
+            voice: "M1",
+            mode: "w4a8-sym",
+            steps: 6,
+        });
+        await player.play(stream);
+    } catch (error) {
+        console.error(error);
+    } finally {
+        speak.disabled = false;
+    }
 });
-await player.play(stream);
+
+await engine.loadProfile("compact");
+speak.disabled = false;
 ```
 
 ## Bundled WebAssembly Assets
