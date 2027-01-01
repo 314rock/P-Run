@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.1-alpha — 2027-01-01
+
+### CLI Safety, Atomic Output & Text-Model CI Coverage
+
+- Rejected `--iters 0`, out-of-range `--threads` (`< 1` or `> 64`), empty paths, duplicate flags, and incompatible CLI flag combinations (`<text>` + `--file`, stress formatting flags with `normalize`, mismatched `accent`/`normalize` subcommands vs model architecture, extra arguments after `--info`) before loading models or touching output files.
+- Enabled `--out` in inline text mode (`p-run <model.prk> text|accent|normalize "<text>" --out <file>`) as well as `--file` batch mode.
+- Switched CLI text and WAV file outputs to safe atomic writes (unique temp file in target directory → flush → `sync_all` → `rename`, with automatic temp-file cleanup on failure), ensuring inference or I/O errors never truncate or corrupt pre-existing output files.
+- Added Rust unit and integration CLI regression tests (`src/bin/p-run.rs`, `tests/cli_regressions.rs`).
+- Added pinned end-to-end CI verification (`scripts/test-text-models.mjs`, `scripts/fixtures/text-models.json`, `.github/actions/test-text-models`) covering TinyAccentor v5, LilStressor-uk v22, and LilNormalizer-uk v11 Compact PRK models across both Native CLI and WASM C ABI (`simd128` and `relaxed-simd`) with mandatory SHA-256 verification and exact output checks.
+
 ## v0.2.0-alpha — 2027-01-01
 
 ### Ukrainian Text-Frontend Runtimes & PTQ Releases
