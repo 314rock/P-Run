@@ -969,6 +969,10 @@ test("web/package.json lists valid SDK files and exports", () => {
             const clean = rel.replace(/^\.\//, "");
             assert.ok(pkg.files.includes(clean), `export ${subpath} -> ${rel} must be listed in files`);
             assert.ok(existsSync(new URL(`../web/${clean}`, import.meta.url)), `missing exported file: web/${clean}`);
+            if (clean.endsWith(".mjs")) {
+                const declaration = clean.slice(0, -4) + ".d.mts";
+                assert.ok(pkg.files.includes(declaration), `export ${subpath} must ship ${declaration}`);
+            }
         }
     }
 });

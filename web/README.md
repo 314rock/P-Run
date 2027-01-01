@@ -4,28 +4,64 @@ Zero-dependency browser SDK and Universal WebAssembly binaries for **P-Run** —
 
 ## Install
 
-```sh
-npm install @314rock/p-run
+Install the SDK in your browser project:
+
+```bash
+npm install @314rock/p-run@0.2.2-alpha
+```
+
+For native browser ESM, copy the installed package to your site's static files and map the package name to its entry point. Keep the package layout so the browser can resolve its workers and WASM assets.
+
+```bash
+mkdir -p public/vendor
+cp -R node_modules/@314rock/p-run public/vendor/p-run
+```
+
+With `public/` served at the site root, put this import map before the module script:
+
+```html
+<script type="importmap">
+{"imports":{"@314rock/p-run":"/vendor/p-run/p-run.mjs"}}
+</script>
 ```
 
 ## Quick Start (Browser TTS)
+
+Add a button to the page and run the JavaScript in a browser module.
+
+```html
+<button id="speak" type="button" disabled>Speak</button>
+```
 
 ```js
 import { AudioStreamPlayer, PRun } from "@314rock/p-run";
 
 const engine = new PRun();
 const player = new AudioStreamPlayer();
+const speak = document.querySelector("#speak");
 
-await engine.loadProfile("compact"); // Supertonic 3 Compact (or "holos-compact" for Ukrainian HolosTTS)
-await player.unlock();
-
-const stream = engine.synthesizeStream("Hello from P-Run in WebAssembly.", {
-    language: "en",
-    voice: "M1",
-    mode: "w4a8-sym",
-    steps: 6,
+speak.addEventListener("click", async () => {
+    speak.disabled = true;
+    try {
+        if (!(await player.unlock())) {
+            throw new Error("The browser could not start audio playback.");
+        }
+        const stream = engine.synthesizeStream("Hello from P-Run in WebAssembly.", {
+            language: "en",
+            voice: "M1",
+            mode: "w4a8-sym",
+            steps: 6,
+        });
+        await player.play(stream);
+    } catch (error) {
+        console.error(error);
+    } finally {
+        speak.disabled = false;
+    }
 });
-await player.play(stream);
+
+await engine.loadProfile("compact");
+speak.disabled = false;
 ```
 
 ## Bundled WebAssembly Assets
