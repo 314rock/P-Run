@@ -4,8 +4,25 @@ Zero-dependency browser SDK and Universal WebAssembly binaries for **P-Run** —
 
 ## Install
 
-```sh
-npm install @314rock/p-run
+Once v0.2.2-alpha is published on npm, install it in your browser project:
+
+```bash
+npm install @314rock/p-run@0.2.2-alpha
+```
+
+For native browser ESM, copy the installed package to your site's static files and map the package name to its entry point. Keep the package layout so the browser can resolve its workers and WASM assets.
+
+```bash
+mkdir -p public/vendor
+cp -R node_modules/@314rock/p-run public/vendor/p-run
+```
+
+With `public/` served at the site root, put this import map before the module script:
+
+```html
+<script type="importmap">
+{"imports":{"@314rock/p-run":"/vendor/p-run/p-run.mjs"}}
+</script>
 ```
 
 ## Quick Start (Browser TTS)

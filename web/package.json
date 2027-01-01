@@ -1,6 +1,6 @@
 {
   "name": "@314rock/p-run",
-  "version": "0.2.1-alpha",
+  "version": "0.2.2-alpha",
   "description": "Zero-dependency browser SDK and WebAssembly binaries for P-Run local neural inference (SIMD128, Relaxed SIMD, Threads, PRK v1).",
   "license": "Apache-2.0",
   "publishConfig": {
@@ -15,12 +15,30 @@
       "types": "./p-run.d.mts",
       "import": "./p-run.mjs"
     },
-    "./player": "./player.mjs",
-    "./profiles": "./profiles.mjs",
-    "./segmenter": "./segmenter.mjs",
-    "./auto": "./auto.mjs",
-    "./worker": "./worker.mjs",
-    "./wasm-worker": "./wasm-worker.mjs",
+    "./player": {
+      "types": "./player.d.mts",
+      "import": "./player.mjs"
+    },
+    "./profiles": {
+      "types": "./profiles.d.mts",
+      "import": "./profiles.mjs"
+    },
+    "./segmenter": {
+      "types": "./segmenter.d.mts",
+      "import": "./segmenter.mjs"
+    },
+    "./auto": {
+      "types": "./auto.d.mts",
+      "import": "./auto.mjs"
+    },
+    "./worker": {
+      "types": "./worker.d.mts",
+      "import": "./worker.mjs"
+    },
+    "./wasm-worker": {
+      "types": "./wasm-worker.d.mts",
+      "import": "./wasm-worker.mjs"
+    },
     "./assets/*": "./assets/*"
   },
   "scripts": {
@@ -31,12 +49,18 @@
     "p-run.mjs",
     "p-run.d.mts",
     "auto.mjs",
+    "auto.d.mts",
     "worker.mjs",
+    "worker.d.mts",
     "wasm-worker.mjs",
+    "wasm-worker.d.mts",
     "runtime.mjs",
     "segmenter.mjs",
+    "segmenter.d.mts",
     "player.mjs",
+    "player.d.mts",
     "profiles.mjs",
+    "profiles.d.mts",
     "cache.mjs",
     "assets/p-run-simd128.wasm",
     "assets/p-run-relaxed-simd.wasm",

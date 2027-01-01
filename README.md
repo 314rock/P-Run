@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="assets/banner.webp" alt="P-Run — Local AI inference runtime" width="100%">
+  <img src="https://raw.githubusercontent.com/314rock/P-Run/main/assets/banner.webp" alt="P-Run — Local AI inference runtime" width="100%">
 </p>
 
 <p align="center">
   <a href="https://github.com/314rock/P-Run/actions/workflows/ci.yml"><img src="https://github.com/314rock/P-Run/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/314rock/P-Run/releases/tag/v0.2.1-alpha"><img src="https://img.shields.io/badge/release-v0.2.1--alpha-blue" alt="Release v0.2.1-alpha"></a>
+  <img src="https://img.shields.io/badge/package%20candidate-v0.2.2--alpha-blue" alt="Package candidate v0.2.2-alpha">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="License: Apache-2.0"></a>
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/rust-1.88%2B-orange" alt="Rust 1.88+"></a>
   <a href="docs/browser.md"><img src="https://img.shields.io/badge/WebAssembly-SIMD128%20%7C%20Relaxed%20%7C%20Threads-654ff0" alt="WebAssembly"></a>
@@ -90,7 +90,7 @@ Text columns show median milliseconds / RTF.
 | 4 | Compact | 3.27× / 2.84× / 2.10× | 2.20× / 1.69× / 1.12× | 79.5% / 78.1% | 56.3% / 67.0% |
 | 4 | Small | 3.37× / 2.80× / 2.13× | 2.27× / 1.67× / 1.13× | 81.4% / 79.3% | 60.5% / 68.9% |
 
-The Supertonic 3 comparison is a recorded Ryzen 9 5950X series from an earlier engine snapshot with ONNX Runtime 1.32.0 CPUExecutionProvider. The native timings and package sizes in those tables describe the original benchmark inputs. Current downloadable PRK sizes and digests are listed below. [Methodology and raw data](benchmarks/README.md)
+The Supertonic 3 comparison is a recorded Ryzen 9 5950X series from an earlier engine snapshot with ONNX Runtime 1.32.0 CPUExecutionProvider. The native timings and package sizes in those tables describe the original benchmark inputs. Current downloadable PRK sizes and digests are listed below. [Methodology and raw data](https://github.com/314rock/P-Run/blob/main/benchmarks/README.md)
 
 ---
 
@@ -134,7 +134,7 @@ Ukrainian test utterance (`5.47 s` audio, `Speaker_84`, integer W4A8/W8A7 backen
 | MacBook Pro (2020, M1, 8 GB) · Safari | 5 | 3,990 → **1,625 ms** | **2.45×** | 0.414 | 1,649 → **669 ms** |
 | MacBook Pro (2020, M1, 8 GB) · Safari | 8 | 5,906 → **2,380 ms** | **2.48×** | 0.606 | 2,440 → **991 ms** |
 
-On the `17.98 s` fixture at 5 steps, 4 threads were **1.70× faster on iPhone** and **2.49× faster on Mac**. Short-fixture WASM linear memory was `91.88 MiB` at 1t and `107.63 MiB` at 4t. [Browser benchmark protocol and raw samples](benchmarks/README.md#browser-device-benchmarks)
+On the `17.98 s` fixture at 5 steps, 4 threads were **1.70× faster on iPhone** and **2.49× faster on Mac**. Short-fixture WASM linear memory was `91.88 MiB` at 1t and `107.63 MiB` at 4t. [Browser benchmark protocol and raw samples](https://github.com/314rock/P-Run/blob/main/benchmarks/README.md#browser-device-benchmarks)
 
 ---
 
@@ -157,9 +157,9 @@ Single-architecture WASM builds trim binary size by **54%–75%** compared to Un
 ### Listen to the same phrase
 
 All three samples say “Привіт, світе! Сьогодні чудовий день.” (`M1`, 8 steps, speed 1.05, seed 42, 4-thread CPU run):
-[Original FP32 ONNX](docs/audio/original-fp32.wav?raw=true) · [robbiemed INT8 ONNX](docs/audio/robbiemed-int8.wav?raw=true) · [P-Run Compact W4A8 Asym](docs/audio/p-run-compact-w4a8.wav?raw=true)
+[Original FP32 ONNX](https://github.com/314rock/P-Run/blob/main/docs/audio/original-fp32.wav?raw=true) · [robbiemed INT8 ONNX](https://github.com/314rock/P-Run/blob/main/docs/audio/robbiemed-int8.wav?raw=true) · [P-Run Compact W4A8 Asym](https://github.com/314rock/P-Run/blob/main/docs/audio/p-run-compact-w4a8.wav?raw=true)
 
-W4A8 accelerates eligible layers and can change pronunciation, timing, or prosody; automated spectral and transcript checks supplement direct listening. [Quantization and quality checks](docs/quantization.md#audio-quality-tts)
+W4A8 accelerates eligible layers and can change pronunciation, timing, or prosody; automated spectral and transcript checks supplement direct listening. [Quantization and quality checks](https://github.com/314rock/P-Run/blob/main/docs/quantization.md#audio-quality-tts)
 
 ---
 
@@ -168,6 +168,14 @@ W4A8 accelerates eligible layers and can change pronunciation, timing, or prosod
 ### CLI
 
 Requires stable Rust 1.88+.
+
+Once v0.2.2-alpha is published on crates.io, install the CLI with:
+
+```bash
+cargo install p-run --version 0.2.2-alpha
+```
+
+If you installed the CLI, run `p-run --help` and use `p-run` in place of `cargo run --release --` in the examples below. To run from a source checkout:
 
 ```sh
 git clone https://github.com/314rock/P-Run.git
@@ -241,7 +249,13 @@ fn main() -> Result<()> {
 
 ### Browser SDK (`@314rock/p-run`)
 
-Smart Auto Runtime probes SIMD and thread support once and caches the winning configuration, falling back to 1 thread when `SharedArrayBuffer` / cross-origin isolation is unavailable. [Full Browser SDK & deployment guide](docs/browser.md)
+Once v0.2.2-alpha is published on npm, install the SDK in your browser project:
+
+```bash
+npm install @314rock/p-run@0.2.2-alpha
+```
+
+Smart Auto Runtime probes SIMD and thread support once and caches the winning configuration, falling back to 1 thread when `SharedArrayBuffer` / cross-origin isolation is unavailable. [Full Browser SDK & deployment guide](https://github.com/314rock/P-Run/blob/main/docs/browser.md)
 
 ```js
 import { AudioStreamPlayer, PRun } from "@314rock/p-run";
@@ -314,7 +328,7 @@ In the browser, HolosTTS integer execution requires Relaxed SIMD. SIMD128 uses F
 | Balanced (Q4/Q8) | `lilnormalizer-v11-balanced.prk` | 10.22 MiB | Float, Integer (W4A8/W8A7, SQ α=0.3) |
 | **Compact (recommended)** | **`lilnormalizer-v11-compact.prk`** | **7.97 MiB** | Float, Integer (W4A8/W8A7) |
 
-[Profile checksums & pinned revisions](docs/models.md)
+[Profile checksums & pinned revisions](https://github.com/314rock/P-Run/blob/main/docs/models.md)
 
 ---
 
@@ -332,13 +346,13 @@ In the browser, HolosTTS integer execution requires Relaxed SIMD. SIMD128 uses F
 
 ## Documentation
 
-- [Runtime architecture](docs/architecture.md)
-- [PRK v1 and quantization](docs/quantization.md)
-- [PRK profiles and published revisions](docs/models.md)
-- [Browser SDK and deployment](docs/browser.md)
-- [Benchmarks and reproduction](benchmarks/README.md)
-- [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+- [Runtime architecture](https://github.com/314rock/P-Run/blob/main/docs/architecture.md)
+- [PRK v1 and quantization](https://github.com/314rock/P-Run/blob/main/docs/quantization.md)
+- [PRK profiles and published revisions](https://github.com/314rock/P-Run/blob/main/docs/models.md)
+- [Browser SDK and deployment](https://github.com/314rock/P-Run/blob/main/docs/browser.md)
+- [Benchmarks and reproduction](https://github.com/314rock/P-Run/blob/main/benchmarks/README.md)
+- [Contributing](https://github.com/314rock/P-Run/blob/main/CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 ## License
 
-The P-Run engine, CLI, C API, and browser SDK use Apache 2.0. Supertonic 3 weights and voice presets use BigScience OpenRAIL-M. HolosTTS weights and the ported `ipa-uk` phonemizer retain their respective MIT notices. TinyAccentor v5 PRK packages use Apache 2.0 with third-party lexicon/corpus `NOTICE` from [`314rock/TinyAccentor`](https://huggingface.co/314rock/TinyAccentor). LilStressor-uk (`skypro1111/lilstressor-uk`) and LilNormalizer-uk (`skypro1111/lilnormalizer-uk`) weights retain their upstream Apache 2.0 licenses (Copyright 2026 Serhii Kravchenko; MIT upstream reference code). [Engine license](LICENSE) · [Supertonic 3 model license](web/model-license.txt) · [TTS model provenance](web/model-notice.txt) · [ipa-uk license](web/ipa-uk-license.txt)
+The P-Run engine, CLI, C API, and browser SDK use Apache 2.0. Supertonic 3 weights and voice presets use BigScience OpenRAIL-M. HolosTTS weights and the ported `ipa-uk` phonemizer retain their respective MIT notices. TinyAccentor v5 PRK packages use Apache 2.0 with third-party lexicon/corpus `NOTICE` from [`314rock/TinyAccentor`](https://huggingface.co/314rock/TinyAccentor). LilStressor-uk (`skypro1111/lilstressor-uk`) and LilNormalizer-uk (`skypro1111/lilnormalizer-uk`) weights retain their upstream Apache 2.0 licenses (Copyright 2026 Serhii Kravchenko; MIT upstream reference code). [Engine license](LICENSE) · [Supertonic 3 model license](https://github.com/314rock/P-Run/blob/main/web/model-license.txt) · [TTS model provenance](https://github.com/314rock/P-Run/blob/main/web/model-notice.txt) · [ipa-uk license](https://github.com/314rock/P-Run/blob/main/web/ipa-uk-license.txt)

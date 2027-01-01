@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.2.2-alpha (pending publication)
+
+- Prepared the first crates.io and npm packages, including the Rust CLI and library, browser SDK, TypeScript declarations, and six Universal WASM modules.
+- Documented version-pinned registry installation commands for use after publication. Model weights are downloaded separately.
+
 ## v0.2.1-alpha — 2027-01-01
 
 ### CLI Safety, Atomic Output & Text-Model CI Coverage
