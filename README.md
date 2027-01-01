@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/314rock/P-Run/actions/workflows/ci.yml"><img src="https://github.com/314rock/P-Run/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/314rock/P-Run/releases/tag/v0.2.0-alpha"><img src="https://img.shields.io/badge/release-v0.2.0--alpha-blue" alt="Release v0.2.0-alpha"></a>
+  <a href="https://github.com/314rock/P-Run/releases/tag/v0.2.1-alpha"><img src="https://img.shields.io/badge/release-v0.2.1--alpha-blue" alt="Release v0.2.1-alpha"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-green" alt="License: Apache-2.0"></a>
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/rust-1.88%2B-orange" alt="Rust 1.88+"></a>
   <a href="docs/browser.md"><img src="https://img.shields.io/badge/WebAssembly-SIMD128%20%7C%20Relaxed%20%7C%20Threads-654ff0" alt="WebAssembly"></a>

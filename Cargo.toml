@@ -1,6 +1,6 @@
 [package]
 name = "p-run"
-version = "0.2.0-alpha"
+version = "0.2.1-alpha"
 edition = "2021"
 rust-version = "1.88"
 description = "Lightweight, dependency-free neural inference in Rust and WebAssembly"

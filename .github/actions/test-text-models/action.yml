@@ -1,0 +1,22 @@
+name: Test text-frontend models against pinned Compact PRK fixtures
+description: Download pinned TinyAccentor v5, LilStressor v22, and LilNormalizer v11 Compact PRK models, verify SHA-256, and run Native CLI + WASM C ABI end-to-end checks.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        fixture=scripts/fixtures/text-models.json
+        dir="$RUNNER_TEMP/p-run-text-models"
+        mkdir -p "$dir"
+        node -e '
+          const fs = require("fs");
+          const fx = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+          for (const m of fx.models) console.log(`${m.file}\t${m.sha256}\t${m.url}`);
+        ' "$fixture" | while IFS=$'\t' read -r file sha url; do
+          target="$dir/$file"
+          if [[ ! -f "$target" ]] || ! printf '%s  %s\n' "$sha" "$target" | sha256sum --check --status; then
+            curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$target" "$url"
+            printf '%s  %s\n' "$sha" "$target" | sha256sum --check
+          fi
+        done
+        PRUN_TEXT_MODELS_DIR="$dir" PRUN_CLI_BIN="target/release/p-run" node --test scripts/test-text-models.mjs
