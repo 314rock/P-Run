@@ -1,5 +1,7 @@
-//! Core channels-last (`[T, C]`) compute kernels for HolosTTS built on top of
-//! P-Run's shared SIMD `Dot` and multi-threaded `Pool` primitives.
+//! Core channels-last (`[T, C]`) compute kernels shared across HolosTTS and
+//! Ukrainian text-frontend architectures, built on P-Run's SIMD `Dot` and `Pool` primitives.
+
+#![allow(dead_code)]
 
 use crate::format::Kind;
 use crate::ops::dot::Kernels;
@@ -58,7 +60,7 @@ pub(crate) fn linear(
     let out_c = w.rows;
     debug_assert_eq!(x.len(), t_len * in_c);
     debug_assert_eq!(out.len(), t_len * out_c);
-    if kernels.holos_integer
+    if kernels.use_integer
         && super::integer::conv1d_tiled_integer(
             pkg, kernels, w, bias, x, t_len, in_c, 1, 1, 0, 1, t_len, out,
         )
@@ -170,7 +172,7 @@ pub(crate) fn conv1d(
         linear(pkg, kernels, w, bias, x, t_in, out);
         return;
     }
-    if kernels.holos_integer
+    if kernels.use_integer
         && super::integer::conv1d_tiled_integer(
             pkg, kernels, w, bias, x, t_in, in_c, k, stride, padding, dilation, t_out, out,
         )
@@ -588,4 +590,161 @@ pub(crate) fn fused_film_snake(
     out: &mut [f32],
 ) {
     super::simd::fused_film_snake_parallel(kernels, x, channels, gamma, beta, alpha, out);
+}
+
+/// Linear projection accumulated into `out`: `out += x * W^T + bias`.
+#[allow(dead_code)]
+pub(crate) fn linear_add(
+    pkg: &PrkPackage,
+    kernels: &mut Kernels,
+    w: WeightRef,
+    bias: Option<&[f32]>,
+    x: &[f32],
+    t_len: usize,
+    tmp: &mut Vec<f32>,
+    out: &mut [f32],
+) {
+    let n = t_len * w.rows;
+    if tmp.len() < n {
+        tmp.resize(n, 0.0);
+    }
+    let slice = &mut tmp[..n];
+    linear(pkg, kernels, w, bias, x, t_len, slice);
+    for (dst, &v) in out[..n].iter_mut().zip(slice.iter()) {
+        *dst += v;
+    }
+}
+
+/// Decode one row of an embedding or 2D weight tensor (`F32`, `F16`, `Q8`, `Q4`) zero-copy
+/// from `PrkPackage` into `dst` (length `logical_width`).
+#[allow(dead_code)]
+#[inline]
+pub(crate) fn unpack_row(pkg: &PrkPackage, w: WeightRef, row: usize, dst: &mut [f32]) {
+    debug_assert!(row < w.rows);
+    debug_assert_eq!(dst.len(), w.logical_width);
+    let payload = pkg.payload(w.id);
+    let bytes = &payload[row * w.row_bytes..(row + 1) * w.row_bytes];
+    if w.stored_width == w.logical_width {
+        crate::ops::dot::unpack(w.kind, bytes, dst);
+    } else {
+        let mut buf = [0.0f32; 512];
+        if w.stored_width <= buf.len() {
+            crate::ops::dot::unpack(w.kind, bytes, &mut buf[..w.stored_width]);
+            dst.copy_from_slice(&buf[..w.logical_width]);
+        } else {
+            let mut v = vec![0.0f32; w.stored_width];
+            crate::ops::dot::unpack(w.kind, bytes, &mut v);
+            dst.copy_from_slice(&v[..w.logical_width]);
+        }
+    }
+}
+
+/// Decode one row of an embedding tensor and add it elementwise into `dst`.
+#[allow(dead_code)]
+#[inline]
+pub(crate) fn unpack_row_add(pkg: &PrkPackage, w: WeightRef, row: usize, dst: &mut [f32]) {
+    debug_assert!(row < w.rows);
+    debug_assert_eq!(dst.len(), w.logical_width);
+    let mut stack = [0.0f32; 512];
+    if w.stored_width <= stack.len() {
+        let payload = pkg.payload(w.id);
+        let bytes = &payload[row * w.row_bytes..(row + 1) * w.row_bytes];
+        crate::ops::dot::unpack(w.kind, bytes, &mut stack[..w.stored_width]);
+        for i in 0..w.logical_width {
+            dst[i] += stack[i];
+        }
+    } else {
+        let mut v = vec![0.0f32; w.stored_width];
+        let payload = pkg.payload(w.id);
+        let bytes = &payload[row * w.row_bytes..(row + 1) * w.row_bytes];
+        crate::ops::dot::unpack(w.kind, bytes, &mut v);
+        for i in 0..w.logical_width {
+            dst[i] += v[i];
+        }
+    }
+}
+
+/// RMSNorm over the last axis (`channels`) in-place, computed in f32 math matching PyTorch `RMSNorm`.
+#[allow(dead_code)]
+pub(crate) fn rms_norm_in_place(x: &mut [f32], channels: usize, weight: &[f32], eps: f32) {
+    debug_assert_eq!(weight.len(), channels);
+    let inv_c = 1.0f32 / channels as f32;
+    for row in x.chunks_exact_mut(channels) {
+        let mut sq = 0.0f32;
+        for &v in row.iter() {
+            sq += v * v;
+        }
+        let inv_rms = 1.0f32 / (sq * inv_c + eps).sqrt();
+        for i in 0..channels {
+            row[i] = row[i] * inv_rms * weight[i];
+        }
+    }
+}
+
+/// Exact-formula GELU (`0.5 * x * (1 + erf(x / sqrt(2)))`) matching PyTorch `F.gelu(x)` (< 1.5e-7 error).
+#[allow(dead_code)]
+#[inline]
+pub(crate) fn gelu_erf(x: f32) -> f32 {
+    const INV_SQRT_2: f32 = std::f32::consts::FRAC_1_SQRT_2;
+    let z = x * INV_SQRT_2;
+    let az = z.abs();
+    // Abramowitz & Stegun 7.1.26 (max abs error 1.5e-7)
+    let t = 1.0f32 / (1.0f32 + 0.3275911f32 * az);
+    let poly = ((((1.061405429f32 * t - 1.453152027f32) * t + 1.421413741f32) * t - 0.284496736f32)
+        * t
+        + 0.254829592f32)
+        * t;
+    let erf_abs = 1.0f32 - poly * (-az * az).exp();
+    let erf = if z >= 0.0 { erf_abs } else { -erf_abs };
+    0.5f32 * x * (1.0f32 + erf)
+}
+
+#[allow(dead_code)]
+pub(crate) fn gelu_erf_in_place(x: &mut [f32]) {
+    for v in x.iter_mut() {
+        *v = gelu_erf(*v);
+    }
+}
+
+/// Tanh-approximate GELU matching PyTorch `F.gelu(x, approximate="tanh")`.
+#[allow(dead_code)]
+#[inline]
+pub(crate) fn gelu_tanh(x: f32) -> f32 {
+    const SQRT_2_OVER_PI: f32 = 0.797_884_6;
+    const COEFF: f32 = 0.044_715;
+    0.5 * x * (1.0 + (SQRT_2_OVER_PI * (x + COEFF * x * x * x)).tanh())
+}
+
+#[allow(dead_code)]
+pub(crate) fn gelu_tanh_in_place(x: &mut [f32]) {
+    for v in x.iter_mut() {
+        *v = gelu_tanh(*v);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::gelu_erf;
+
+    #[test]
+    fn gelu_erf_matches_reference() {
+        // Exact reference values of 0.5 * x * (1 + erf(x / sqrt(2)))
+        let cases = [
+            (-3.0f32, -0.004049689f32),
+            (-1.0, -0.15865526),
+            (-0.5, -0.15426877),
+            (0.0, 0.0),
+            (0.5, 0.34573123),
+            (1.0, 0.84134475),
+            (2.0, 1.9544997),
+            (3.0, 2.9959503),
+        ];
+        for (x, expected) in cases {
+            let got = gelu_erf(x);
+            assert!(
+                (got - expected).abs() < 1e-6,
+                "gelu_erf({x}) = {got}, expected {expected}"
+            );
+        }
+    }
 }

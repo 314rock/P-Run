@@ -26,6 +26,12 @@ pub struct CView {
 }
 
 #[repr(C)]
+pub struct CTextBuffer {
+    data: *mut u8,
+    len: usize,
+}
+
+#[repr(C)]
 pub struct CStreamChunk {
     samples: *const f32,
     len: usize,
@@ -464,6 +470,53 @@ pub unsafe extern "C" fn p_run_stream_next(
 pub unsafe extern "C" fn p_run_stream_free(stream: *mut CStream) {
     if !stream.is_null() {
         drop(unsafe { Box::from_raw(stream) });
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn p_run_session_process_text(
+    session: *mut Session,
+    text: *const c_char,
+    flags: u32,
+    out: *mut CTextBuffer,
+) -> i32 {
+    if out.is_null() {
+        return 1;
+    }
+    unsafe {
+        out.write(CTextBuffer {
+            data: ptr::null_mut(),
+            len: 0,
+        });
+    }
+    let Some(session) = (unsafe { session.as_mut() }) else {
+        return 1;
+    };
+    match catch_unwind(AssertUnwindSafe(|| -> Result<String> {
+        session.process_text_with_flags(unsafe { string(text)? }, flags)
+    })) {
+        Ok(Ok(s)) => {
+            let bytes = s.into_bytes().into_boxed_slice();
+            let len = bytes.len();
+            let data = Box::into_raw(bytes).cast();
+            unsafe {
+                out.write(CTextBuffer { data, len });
+            }
+            0
+        }
+        Ok(Err(_)) => 1,
+        Err(_) => 2,
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn p_run_free_text(out: *mut CTextBuffer) {
+    if let Some(out) = unsafe { out.as_mut() } {
+        if !out.data.is_null() {
+            drop(unsafe { Box::from_raw(ptr::slice_from_raw_parts_mut(out.data, out.len)) });
+            out.data = ptr::null_mut();
+            out.len = 0;
+        }
     }
 }
 

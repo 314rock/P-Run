@@ -32,6 +32,11 @@ typedef struct {
 } p_run_pcm_view;
 
 typedef struct {
+    uint8_t *data;
+    size_t len;
+} p_run_text;
+
+typedef struct {
     const float *samples;
     size_t len;
     uint32_t sample_rate;
@@ -56,7 +61,7 @@ int32_t p_run_synthesize_pcm(const p_run_model *model, const char *text,
 void p_run_free_pcm(p_run_pcm *pcm);
 void p_run_free(p_run_model *model);
 
-/* Model capability queries. Return 0 when model is NULL. */
+/* Model capability queries. Return 0 when model is NULL (or for text-only models on sample_rate/voice_count). */
 uint32_t p_run_model_sample_rate(const p_run_model *model);
 int32_t p_run_model_supports_w4a8(const p_run_model *model);
 uint32_t p_run_model_voice_count(const p_run_model *model);
@@ -64,8 +69,9 @@ uint32_t p_run_model_voice_count(const p_run_model *model);
    byte length excluding NUL (or 0 if model is NULL or index is out of range). */
 size_t p_run_model_voice_name(const p_run_model *model, uint32_t index,
                               char *buf, size_t cap);
-/* Writes UTF-8 NUL-terminated architecture identifier ("supertonic-3" or "holos-v1")
-   into buf (up to cap bytes) and returns byte length excluding NUL (0 if model is NULL). */
+/* Writes UTF-8 NUL-terminated architecture identifier ("supertonic-3", "holos-v1",
+   "tinyaccent-v1", "lilstressor-v1", or "lilnormalizer-v11") into buf (up to cap bytes)
+   and returns byte length excluding NUL (0 if model is NULL). */
 size_t p_run_model_architecture(const p_run_model *model, char *buf, size_t cap);
 /* Copies raw PRK author metadata bytes into buf (up to cap bytes, NO NUL terminator)
    and returns the total byte length (7 for "314rock", or 0 if absent / NULL). */
@@ -103,6 +109,15 @@ void p_run_stream_cancel(p_run_stream *stream);
    awaiting push), 2 on invalid input or synthesis error, 3 on internal failure. */
 int32_t p_run_stream_next(p_run_stream *stream, p_run_stream_chunk *out);
 void p_run_stream_free(p_run_stream *stream);
+
+/* Process UTF-8 text using a text model (TinyAccentor, LilStressor, LilNormalizer).
+   Returns 0 on success, 1 on invalid input/error, 2 on internal failure.
+   Free *out via p_run_free_text(). For stress models, flags bits 0..1 select format:
+   0=acute-after, 1=plus-after, 2=plus-before, 3=ipa-before; bit 2=mark-monosyllables;
+   bit 3=normalize-apostrophes; bit 4=compound-secondary; bit 5=abstain-homographs. */
+int32_t p_run_session_process_text(p_run_session *session, const char *text,
+                                   uint32_t flags, p_run_text *out);
+void p_run_free_text(p_run_text *text);
 
 void p_run_session_free(p_run_session *session);
 

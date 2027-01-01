@@ -1,25 +1,46 @@
 //! P-Run — lightweight, dependency-free neural inference in Rust and WebAssembly.
-//! Ships with PRK v1 runtimes for Supertonic 3 and HolosTTS.
+//! Ships with PRK v1 runtimes for Supertonic 3, HolosTTS, and Ukrainian text frontends.
 
 #![cfg_attr(
     all(target_arch = "wasm32", target_feature = "atomics"),
     feature(stdarch_wasm_atomic_wait)
 )]
 
-#[cfg(not(any(feature = "supertonic", feature = "holos")))]
-compile_error!("p-run requires at least one architecture feature: 'supertonic' or 'holos'");
+#[cfg(not(any(
+    feature = "supertonic",
+    feature = "holos",
+    feature = "tinyaccent",
+    feature = "lilstressor",
+    feature = "lilnormalizer"
+)))]
+compile_error!(
+    "p-run requires at least one architecture feature: 'supertonic', 'holos', 'tinyaccent', 'lilstressor', or 'lilnormalizer'"
+);
 
 #[cfg(feature = "c-api")]
 mod c_api;
 mod format;
 #[cfg(feature = "holos")]
 pub mod holos;
+#[cfg(feature = "lilnormalizer")]
+pub mod lilnormalizer;
+#[cfg(feature = "lilstressor")]
+pub mod lilstressor;
+#[cfg(any(
+    feature = "holos",
+    feature = "tinyaccent",
+    feature = "lilstressor",
+    feature = "lilnormalizer"
+))]
+pub(crate) mod nn;
 mod ops;
 mod prk;
 #[cfg(feature = "profiling")]
 pub mod profiling;
 #[cfg(feature = "supertonic")]
 mod text;
+#[cfg(feature = "tinyaccent")]
+pub mod tinyaccent;
 pub mod wav;
 
 #[cfg(feature = "supertonic")]
@@ -83,25 +104,112 @@ pub struct Audio {
     pub sample_rate: u32,
 }
 
+/// Output notation for Ukrainian lexical stress markers.
+#[cfg(any(feature = "tinyaccent", feature = "lilstressor"))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum StressFormat {
+    /// Default: `за́мок` (`U+0301` immediately after stressed vowel).
+    #[default]
+    AcuteAfterVowel,
+    /// `за+мок` (`+` after stressed vowel; UNLP 2025 / manual syntax).
+    PlusAfterVowel,
+    /// `з+амок` (`+` before stressed vowel; Piper / ESPnet conventions).
+    PlusBeforeVowel,
+    /// `зˈамок` (`ˈ` before stressed vowel).
+    IpaBeforeVowel,
+}
+
+/// Behavior when a homograph cannot be contextually disambiguated.
+#[cfg(any(feature = "tinyaccent", feature = "lilstressor"))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HomographFallback {
+    #[default]
+    FrequencyPrior,
+    Abstain,
+}
+
+/// Formatting and behavior options for stress-placement models (`TinyAccentor`, `LilStressor`).
+#[cfg(any(feature = "tinyaccent", feature = "lilstressor"))]
+#[derive(Clone, Copy, Debug)]
+pub struct StressOptions {
+    pub format: StressFormat,
+    pub mark_monosyllables: bool,
+    pub normalize_apostrophes: bool,
+    pub compound_secondary_stress: bool,
+    pub homograph_fallback: HomographFallback,
+}
+
+#[cfg(any(feature = "tinyaccent", feature = "lilstressor"))]
+impl Default for StressOptions {
+    fn default() -> Self {
+        Self {
+            format: StressFormat::AcuteAfterVowel,
+            mark_monosyllables: false,
+            normalize_apostrophes: false,
+            compound_secondary_stress: false,
+            homograph_fallback: HomographFallback::FrequencyPrior,
+        }
+    }
+}
+
+#[cfg(any(feature = "tinyaccent", feature = "lilstressor"))]
+impl StressOptions {
+    /// Decode compact C API / WASM flags into `StressOptions`.
+    /// Bits 0..=1: format (`0=AcuteAfterVowel, 1=PlusAfterVowel, 2=PlusBeforeVowel, 3=IpaBeforeVowel`).
+    /// Bit 2: `mark_monosyllables`, Bit 3: `normalize_apostrophes`,
+    /// Bit 4: `compound_secondary_stress`, Bit 5: `HomographFallback::Abstain`.
+    pub fn from_flags(flags: u32) -> Self {
+        let format = match flags & 0x3 {
+            1 => StressFormat::PlusAfterVowel,
+            2 => StressFormat::PlusBeforeVowel,
+            3 => StressFormat::IpaBeforeVowel,
+            _ => StressFormat::AcuteAfterVowel,
+        };
+        Self {
+            format,
+            mark_monosyllables: (flags & (1 << 2)) != 0,
+            normalize_apostrophes: (flags & (1 << 3)) != 0,
+            compound_secondary_stress: (flags & (1 << 4)) != 0,
+            homograph_fallback: if (flags & (1 << 5)) != 0 {
+                HomographFallback::Abstain
+            } else {
+                HomographFallback::FrequencyPrior
+            },
+        }
+    }
+}
+
 #[derive(Clone)]
 enum ModelInner {
     #[cfg(feature = "supertonic")]
     Supertonic(Arc<Package>),
     #[cfg(feature = "holos")]
     Holos(Arc<holos::HolosModel>),
+    #[cfg(feature = "tinyaccent")]
+    TinyAccent(Arc<tinyaccent::TinyAccentModel>),
+    #[cfg(feature = "lilstressor")]
+    LilStressor(Arc<lilstressor::LilStressorModel>),
+    #[cfg(feature = "lilnormalizer")]
+    LilNormalizer(Arc<lilnormalizer::LilNormalizerModel>),
 }
 
-/// A loaded TTS model in PRK v1 (`.prk`) format.
+/// A loaded model in PRK v1 (`.prk`) format.
 pub struct Model {
     inner: ModelInner,
 }
 
-/// Reuses the worker pool, graph state and audio buffer between requests.
+/// Reuses the worker pool, graph state, scratch buffers and audio buffer between requests.
 pub struct Session {
     pub(crate) model: Model,
     state: RuntimeState,
     audio: Audio,
     threads: usize,
+    #[cfg(feature = "tinyaccent")]
+    tinyaccent_scratch: tinyaccent::TinyAccentScratch,
+    #[cfg(feature = "lilstressor")]
+    lilstressor_scratch: lilstressor::LilStressorScratch,
+    #[cfg(feature = "lilnormalizer")]
+    lilnormalizer_scratch: lilnormalizer::LilNormalizerScratch,
     #[cfg(feature = "c-api")]
     pub(crate) streaming: bool,
 }
@@ -129,11 +237,13 @@ pub struct AudioStream<'a> {
     core: StreamCore,
 }
 
+#[allow(dead_code)]
 struct QueuePiece {
     text: String,
     pause_ms: u32,
 }
 
+#[allow(dead_code)]
 pub(crate) struct StreamCore {
     pieces: VecDeque<QueuePiece>,
     current_text: String,
@@ -212,17 +322,65 @@ impl Model {
                     "Supertonic 3 PRK model requires a build with the 'supertonic' Cargo feature enabled",
                 ))
             }
+            prk::ARCH_TINYACCENT_V1 => {
+                #[cfg(feature = "tinyaccent")]
+                {
+                    let pkg = prk::PrkPackage::read(bytes)?;
+                    let m = tinyaccent::TinyAccentModel::from_prk(pkg)?;
+                    Ok(Self {
+                        inner: ModelInner::TinyAccent(Arc::new(m)),
+                    })
+                }
+                #[cfg(not(feature = "tinyaccent"))]
+                Err(Error::new(
+                    "TinyAccentor PRK model requires a build with the 'tinyaccent' Cargo feature enabled",
+                ))
+            }
+            prk::ARCH_LILSTRESSOR_V1 => {
+                #[cfg(feature = "lilstressor")]
+                {
+                    let pkg = prk::PrkPackage::read(bytes)?;
+                    let m = lilstressor::LilStressorModel::from_prk(pkg)?;
+                    Ok(Self {
+                        inner: ModelInner::LilStressor(Arc::new(m)),
+                    })
+                }
+                #[cfg(not(feature = "lilstressor"))]
+                Err(Error::new(
+                    "LilStressor PRK model requires a build with the 'lilstressor' Cargo feature enabled",
+                ))
+            }
+            prk::ARCH_LILNORMALIZER_V1 => {
+                #[cfg(feature = "lilnormalizer")]
+                {
+                    let pkg = prk::PrkPackage::read(bytes)?;
+                    let m = lilnormalizer::LilNormalizerModel::from_prk(pkg)?;
+                    Ok(Self {
+                        inner: ModelInner::LilNormalizer(Arc::new(m)),
+                    })
+                }
+                #[cfg(not(feature = "lilnormalizer"))]
+                Err(Error::new(
+                    "LilNormalizer PRK model requires a build with the 'lilnormalizer' Cargo feature enabled",
+                ))
+            }
             other => Err(Error::new(format!("unsupported PRK arch_id {other}"))),
         }
     }
 
-    /// Model architecture identifier (`"supertonic-3"` or `"holos-v1"`).
+    /// Model architecture identifier (e.g. `"supertonic-3"`, `"holos-v1"`, `"tinyaccent-v1"`, `"lilstressor-v1"`, `"lilnormalizer-v11"`).
     pub fn architecture(&self) -> &'static str {
         match &self.inner {
             #[cfg(feature = "supertonic")]
             ModelInner::Supertonic(_) => "supertonic-3",
             #[cfg(feature = "holos")]
             ModelInner::Holos(_) => "holos-v1",
+            #[cfg(feature = "tinyaccent")]
+            ModelInner::TinyAccent(_) => "tinyaccent-v1",
+            #[cfg(feature = "lilstressor")]
+            ModelInner::LilStressor(_) => "lilstressor-v1",
+            #[cfg(feature = "lilnormalizer")]
+            ModelInner::LilNormalizer(_) => "lilnormalizer-v11",
         }
     }
 
@@ -233,6 +391,12 @@ impl Model {
             ModelInner::Supertonic(pkg) => pkg.author.as_deref(),
             #[cfg(feature = "holos")]
             ModelInner::Holos(m) => m.pkg.author.as_deref(),
+            #[cfg(feature = "tinyaccent")]
+            ModelInner::TinyAccent(m) => m.pkg.author.as_deref(),
+            #[cfg(feature = "lilstressor")]
+            ModelInner::LilStressor(m) => m.pkg.author.as_deref(),
+            #[cfg(feature = "lilnormalizer")]
+            ModelInner::LilNormalizer(m) => m.pkg.author.as_deref(),
         }
     }
 
@@ -242,6 +406,12 @@ impl Model {
             ModelInner::Supertonic(pkg) => pkg.sample_rate,
             #[cfg(feature = "holos")]
             ModelInner::Holos(m) => m.sample_rate(),
+            #[cfg(feature = "tinyaccent")]
+            ModelInner::TinyAccent(_) => 0,
+            #[cfg(feature = "lilstressor")]
+            ModelInner::LilStressor(_) => 0,
+            #[cfg(feature = "lilnormalizer")]
+            ModelInner::LilNormalizer(_) => 0,
         }
     }
 
@@ -251,6 +421,12 @@ impl Model {
             ModelInner::Supertonic(pkg) => pkg.voices.iter().map(|v| v.name.as_str()).collect(),
             #[cfg(feature = "holos")]
             ModelInner::Holos(m) => m.voices().collect(),
+            #[cfg(feature = "tinyaccent")]
+            ModelInner::TinyAccent(_) => Vec::new(),
+            #[cfg(feature = "lilstressor")]
+            ModelInner::LilStressor(_) => Vec::new(),
+            #[cfg(feature = "lilnormalizer")]
+            ModelInner::LilNormalizer(_) => Vec::new(),
         };
         list.into_iter()
     }
@@ -260,6 +436,12 @@ impl Model {
         match &self.inner {
             #[cfg(feature = "holos")]
             ModelInner::Holos(holos) => holos.supports_integer(),
+            #[cfg(feature = "tinyaccent")]
+            ModelInner::TinyAccent(m) => m.supports_integer(),
+            #[cfg(feature = "lilstressor")]
+            ModelInner::LilStressor(m) => m.supports_integer(),
+            #[cfg(feature = "lilnormalizer")]
+            ModelInner::LilNormalizer(m) => m.supports_integer(),
             #[cfg(feature = "supertonic")]
             ModelInner::Supertonic(package) => {
                 let graph = &package.graphs[2];
@@ -280,6 +462,112 @@ impl Model {
                 })
             }
         }
+    }
+
+    /// Place Ukrainian lexical stress marks using a loaded stress model (`TinyAccentor`, `LilStressor`).
+    #[cfg(any(feature = "tinyaccent", feature = "lilstressor"))]
+    pub fn accentuate(&self, text: &str, options: StressOptions, threads: usize) -> Result<String> {
+        let mut session = self.session(threads)?;
+        session.accentuate(text, options)
+    }
+
+    /// Normalize Ukrainian text using a loaded `LilNormalizer` PRK model.
+    #[cfg(feature = "lilnormalizer")]
+    pub fn normalize(&self, text: &str, threads: usize) -> Result<String> {
+        let mut session = self.session(threads)?;
+        session.normalize(text)
+    }
+
+    /// Deterministic LilStressor Gate-1 parity helper returning `(max_c, surfaces, stress_logits)`.
+    #[cfg(feature = "lilstressor")]
+    #[doc(hidden)]
+    pub fn lilstressor_chunk_logits(
+        &self,
+        text: &str,
+        threads: usize,
+        backend: Backend,
+    ) -> Result<(usize, Vec<String>, Vec<f32>)> {
+        #[allow(irrefutable_let_patterns)]
+        let ModelInner::LilStressor(m) = &self.inner else {
+            return Err(Error::new("expected a LilStressor PRK model"));
+        };
+        let clean = lilstressor::vocab::strip_stress_marks(text);
+        let tokens = lilstressor::vocab::tokenize_text(&clean);
+        let mut state = RuntimeState::persistent(threads, backend);
+        let mut sc = lilstressor::LilStressorScratch::default();
+        let kernels = state.kernels_mut();
+        kernels.use_integer = backend != Backend::Float;
+        let (max_c, logits) = m.predict_chunk_logits(kernels, &mut sc, &tokens);
+        kernels.use_integer = false;
+        let surfaces = tokens.into_iter().map(|t| t.surface).collect();
+        Ok((max_c, surfaces, logits))
+    }
+
+    /// Deterministic LilNormalizer Gate-1 parity helper returning `(h_head, em_head, output)`.
+    #[cfg(feature = "lilnormalizer")]
+    #[doc(hidden)]
+    pub fn lilnormalizer_inspect(
+        &self,
+        text: &str,
+        threads: usize,
+        backend: Backend,
+    ) -> Result<(Vec<f32>, Vec<f32>, String)> {
+        #[allow(irrefutable_let_patterns)]
+        let ModelInner::LilNormalizer(m) = &self.inner else {
+            return Err(Error::new("expected a LilNormalizer PRK model"));
+        };
+        let mut state = RuntimeState::persistent(threads, backend);
+        let mut sc = lilnormalizer::LilNormalizerScratch::default();
+        let kernels = state.kernels_mut();
+        kernels.use_integer = backend != Backend::Float;
+        let (h_head, em_head) = m.inspect_encoder_head(kernels, &mut sc, text);
+        let out = m.normalize(kernels, &mut sc, text);
+        kernels.use_integer = false;
+        Ok((h_head, em_head, out))
+    }
+
+    /// Deterministic TinyAccentor Stage 2 parity helper.
+    #[cfg(feature = "tinyaccent")]
+    #[doc(hidden)]
+    pub fn tinyaccent_stage2_predict(
+        &self,
+        norm_word: &str,
+        threads: usize,
+        backend: Backend,
+    ) -> Result<Option<(u8, Vec<f32>)>> {
+        #[allow(irrefutable_let_patterns)]
+        let ModelInner::TinyAccent(m) = &self.inner else {
+            return Err(Error::new("expected a TinyAccentor PRK model"));
+        };
+        let mut state = RuntimeState::persistent(threads, backend);
+        let mut sc = tinyaccent::TinyAccentScratch::default();
+        let kernels = state.kernels_mut();
+        kernels.use_integer = backend != Backend::Float;
+        let pred = m.predict_stage2(kernels, &mut sc, norm_word);
+        kernels.use_integer = false;
+        Ok(pred.map(|p| (p.vowel_idx, p.vowel_logits)))
+    }
+
+    /// Deterministic TinyAccentor Stage 3 parity helper.
+    #[cfg(feature = "tinyaccent")]
+    #[doc(hidden)]
+    pub fn tinyaccent_stage3_scores(
+        &self,
+        tokens: &[String],
+        threads: usize,
+        backend: Backend,
+    ) -> Result<Vec<Vec<f32>>> {
+        #[allow(irrefutable_let_patterns)]
+        let ModelInner::TinyAccent(m) = &self.inner else {
+            return Err(Error::new("expected a TinyAccentor PRK model"));
+        };
+        let mut state = RuntimeState::persistent(threads, backend);
+        let mut sc = tinyaccent::TinyAccentScratch::default();
+        let kernels = state.kernels_mut();
+        kernels.use_integer = backend != Backend::Float;
+        let scores = m.score_stage3_tokens(kernels, &mut sc, tokens, None);
+        kernels.use_integer = false;
+        Ok(scores)
     }
 
     /// Deterministic HolosTTS inspection helper for Gate 1/2/3 parity and ablation benchmarks.
@@ -318,17 +606,17 @@ impl Model {
         let use_int = backend != Backend::Float;
         let mut state = RuntimeState::persistent(threads, backend);
         let kernels = state.kernels_mut();
-        kernels.holos_integer = use_int && encode_integer;
+        kernels.use_integer = use_int && encode_integer;
         let encoded = model.encode(kernels, text, voice_index, speed)?;
         let source_det = model.compute_source(kernels, &encoded, None);
-        kernels.holos_integer = use_int;
+        kernels.use_integer = use_int;
         let wav_full = model.decode_whole(kernels, &encoded, &source_det)?;
         let wav_stream = if chunk_frames > 0 {
             model.decode_stream_all(kernels, &encoded, &source_det, chunk_frames, false)?
         } else {
             Vec::new()
         };
-        kernels.holos_integer = false;
+        kernels.use_integer = false;
         Ok((encoded, source_det, wav_full, wav_stream))
     }
 
@@ -354,14 +642,14 @@ impl Model {
         let kernels = state.kernels_mut();
         let mut bd = holos::HolosBreakdown::default();
         let t_all = std::time::Instant::now();
-        kernels.holos_integer = use_int && encode_integer;
+        kernels.use_integer = use_int && encode_integer;
         let t0 = std::time::Instant::now();
         let encoded = model.encode_with_breakdown(kernels, text, voice_index, speed, Some(&mut bd))?;
         bd.encode_ms = t0.elapsed().as_secs_f64() * 1000.0;
         let t1 = std::time::Instant::now();
         let source_det = model.compute_source(kernels, &encoded, None);
         bd.source_ms = t1.elapsed().as_secs_f64() * 1000.0;
-        kernels.holos_integer = use_int;
+        kernels.use_integer = use_int;
         let wav = model.decode_window_with_breakdown(
             kernels,
             &encoded,
@@ -372,7 +660,7 @@ impl Model {
             encoded.frame_count,
             Some(&mut bd),
         )?;
-        kernels.holos_integer = false;
+        kernels.use_integer = false;
         bd.total_ms = t_all.elapsed().as_secs_f64() * 1000.0;
         Ok((wav, bd))
     }
@@ -399,18 +687,18 @@ impl Model {
         let mut state = RuntimeState::persistent(threads, backend);
         let kernels = state.kernels_mut();
         // Whole reference (deterministic zero-noise for exact Stream vs Whole SNR!)
-        kernels.holos_integer = false;
+        kernels.use_integer = false;
         let enc_ref = model.encode(kernels, text, voice_index, speed)?;
         let src_ref = model.compute_source(kernels, &enc_ref, None);
-        kernels.holos_integer = use_int;
+        kernels.use_integer = use_int;
         let wav_whole = model.decode_whole(kernels, &enc_ref, &src_ref)?;
 
         // Timed streaming run (warmed pool!)
         let t_start = std::time::Instant::now();
-        kernels.holos_integer = false;
+        kernels.use_integer = false;
         let enc = model.encode(kernels, text, voice_index, speed)?;
         let src = model.compute_source(kernels, &enc, None);
-        kernels.holos_integer = use_int;
+        kernels.use_integer = use_int;
         let total = enc.frame_count;
         let mut wav_stream = Vec::with_capacity(total * holos::SAMPLES_PER_FRAME);
         let mut ttfa_ms = 0.0f64;
@@ -427,7 +715,7 @@ impl Model {
             start = end;
         }
         let total_ms = t_start.elapsed().as_secs_f64() * 1000.0;
-        kernels.holos_integer = false;
+        kernels.use_integer = false;
         Ok((ttfa_ms, total_ms, wav_stream, wav_whole))
     }
 
@@ -465,6 +753,12 @@ impl Model {
                 sample_rate: self.sample_rate(),
             },
             threads,
+            #[cfg(feature = "tinyaccent")]
+            tinyaccent_scratch: tinyaccent::TinyAccentScratch::default(),
+            #[cfg(feature = "lilstressor")]
+            lilstressor_scratch: lilstressor::LilStressorScratch::default(),
+            #[cfg(feature = "lilnormalizer")]
+            lilnormalizer_scratch: lilnormalizer::LilNormalizerScratch::default(),
             #[cfg(feature = "c-api")]
             streaming: false,
         })
@@ -754,6 +1048,12 @@ impl Model {
                 }
                 Ok(())
             }
+            #[cfg(feature = "tinyaccent")]
+            ModelInner::TinyAccent(_) => Err(Error::new("model is not a TTS architecture")),
+            #[cfg(feature = "lilstressor")]
+            ModelInner::LilStressor(_) => Err(Error::new("model is not a TTS architecture")),
+            #[cfg(feature = "lilnormalizer")]
+            ModelInner::LilNormalizer(_) => Err(Error::new("model is not a TTS architecture")),
         }
     }
 }
@@ -781,6 +1081,7 @@ fn apply_edge_taper(samples: &mut [f32], sample_rate: u32, fade_in: bool, fade_o
 }
 
 impl StreamCore {
+    #[allow(unreachable_code, unused_variables)]
     pub(crate) fn new(
         model: &Model,
         text: Option<&str>,
@@ -797,6 +1098,18 @@ impl StreamCore {
                 .ok_or_else(|| Error::new(format!("unknown voice {voice:?}")))?,
             #[cfg(feature = "holos")]
             ModelInner::Holos(holos) => holos.voice_index(voice)?,
+            #[cfg(feature = "tinyaccent")]
+            ModelInner::TinyAccent(_) => {
+                return Err(Error::new("streaming synthesis requires a TTS architecture"));
+            }
+            #[cfg(feature = "lilstressor")]
+            ModelInner::LilStressor(_) => {
+                return Err(Error::new("streaming synthesis requires a TTS architecture"));
+            }
+            #[cfg(feature = "lilnormalizer")]
+            ModelInner::LilNormalizer(_) => {
+                return Err(Error::new("streaming synthesis requires a TTS architecture"));
+            }
         };
         let (pieces, finished, single_chunk) = match text {
             Some(text) => {
@@ -814,6 +1127,12 @@ impl StreamCore {
                         text: text.to_string(),
                         pause_ms: 0,
                     }],
+                    #[cfg(feature = "tinyaccent")]
+                    ModelInner::TinyAccent(_) => unreachable!(),
+                    #[cfg(feature = "lilstressor")]
+                    ModelInner::LilStressor(_) => unreachable!(),
+                    #[cfg(feature = "lilnormalizer")]
+                    ModelInner::LilNormalizer(_) => unreachable!(),
                 };
                 let is_single = list.len() == 1;
                 (VecDeque::from(list), true, is_single)
@@ -913,7 +1232,7 @@ impl StreamCore {
                         };
                         self.current_text = piece.text;
                         let kernels = session.state.kernels_mut();
-                        kernels.holos_integer = false;
+                        kernels.use_integer = false;
                         let encoded = holos.encode(
                             kernels,
                             &self.current_text,
@@ -956,7 +1275,7 @@ impl StreamCore {
                     let we = (end + holos::CONTEXT_FRAMES).min(total);
                     let use_int = session.state.backend() != Backend::Float;
                     let kernels = session.state.kernels_mut();
-                    kernels.holos_integer = use_int;
+                    kernels.use_integer = use_int;
                     let mut chunk = holos.decode_window(
                         kernels,
                         &state.encoded,
@@ -966,7 +1285,7 @@ impl StreamCore {
                         ws,
                         we,
                     )?;
-                    session.state.kernels_mut().holos_integer = false;
+                    session.state.kernels_mut().use_integer = false;
                     state.next_frame = end;
                     let mut slice = &mut chunk[..];
                     if state.skip_samples > 0 {
@@ -1047,6 +1366,12 @@ impl StreamCore {
                     text: &self.current_text,
                 }))
             }
+            #[cfg(feature = "tinyaccent")]
+            ModelInner::TinyAccent(_) => Err(Error::new("streaming synthesis requires a TTS architecture")),
+            #[cfg(feature = "lilstressor")]
+            ModelInner::LilStressor(_) => Err(Error::new("streaming synthesis requires a TTS architecture")),
+            #[cfg(feature = "lilnormalizer")]
+            ModelInner::LilNormalizer(_) => Err(Error::new("streaming synthesis requires a TTS architecture")),
         }
     }
 }
@@ -1100,6 +1425,69 @@ impl Options {
 }
 
 impl Session {
+    /// Place Ukrainian lexical stress marks using a persistent session (reusing thread pool & scratch).
+    #[cfg(any(feature = "tinyaccent", feature = "lilstressor"))]
+    pub fn accentuate(&mut self, text: &str, options: StressOptions) -> Result<String> {
+        let use_int = self.state.backend() != Backend::Float;
+        match &self.model.inner {
+            #[cfg(feature = "tinyaccent")]
+            ModelInner::TinyAccent(m) => {
+                let kernels = self.state.kernels_mut();
+                kernels.use_integer = use_int;
+                let res = m.accentuate(kernels, &mut self.tinyaccent_scratch, text, &options);
+                kernels.use_integer = false;
+                Ok(res)
+            }
+            #[cfg(feature = "lilstressor")]
+            ModelInner::LilStressor(m) => {
+                let kernels = self.state.kernels_mut();
+                kernels.use_integer = use_int;
+                let res = m.accentuate(kernels, &mut self.lilstressor_scratch, text, &options);
+                kernels.use_integer = false;
+                Ok(res)
+            }
+            #[allow(unreachable_patterns)]
+            _ => Err(Error::new("accentuate requires a stress model (TinyAccentor or LilStressor)")),
+        }
+    }
+
+    /// Normalize Ukrainian text using a persistent session (reusing thread pool & KV cache).
+    #[cfg(feature = "lilnormalizer")]
+    pub fn normalize(&mut self, text: &str) -> Result<String> {
+        let use_int = self.state.backend() != Backend::Float;
+        match &self.model.inner {
+            ModelInner::LilNormalizer(m) => {
+                let kernels = self.state.kernels_mut();
+                kernels.use_integer = use_int;
+                let res = m.normalize(kernels, &mut self.lilnormalizer_scratch, text);
+                kernels.use_integer = false;
+                Ok(res)
+            }
+            #[allow(unreachable_patterns)]
+            _ => Err(Error::new("normalize requires a LilNormalizer PRK model")),
+        }
+    }
+
+    /// Universal text-to-text entry point for text models (`TinyAccentor`, `LilStressor`, `LilNormalizer`).
+    pub fn process_text(&mut self, text: &str) -> Result<String> {
+        self.process_text_with_flags(text, 0)
+    }
+
+    /// Universal text-to-text entry point with compact option flags (used by C API & WASM).
+    #[allow(unused_variables)]
+    pub fn process_text_with_flags(&mut self, text: &str, flags: u32) -> Result<String> {
+        match &self.model.inner {
+            #[cfg(feature = "tinyaccent")]
+            ModelInner::TinyAccent(_) => self.accentuate(text, StressOptions::from_flags(flags)),
+            #[cfg(feature = "lilstressor")]
+            ModelInner::LilStressor(_) => self.accentuate(text, StressOptions::from_flags(flags)),
+            #[cfg(feature = "lilnormalizer")]
+            ModelInner::LilNormalizer(_) => self.normalize(text),
+            #[allow(unreachable_patterns)]
+            _ => Err(Error::new("process_text requires a text model architecture")),
+        }
+    }
+
     /// Synthesize with the retained state. The result borrows this session until
     /// the next call. Set `options.threads` to the session's configured count.
     pub fn synthesize(
@@ -1235,8 +1623,10 @@ impl Session {
     }
 }
 
+#[allow(dead_code)]
 struct Noise(u64);
 
+#[allow(dead_code)]
 impl Noise {
     fn uniform(&mut self) -> f64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
