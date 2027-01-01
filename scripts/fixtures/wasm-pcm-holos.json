@@ -1,0 +1,40 @@
+{
+  "verifiedEngine": {
+    "repository": "314rock/P-Run",
+    "tag": "v0.2.1-alpha",
+    "revision": "29a920253c26f6118a4b4aa1062d47caf5b803de5f2a68d44560b281986a4b61"
+  },
+  "architecture": "holos-v1",
+  "modelUrl": "https://huggingface.co/314rock/holostts-prk/resolve/3b553a1d6e5661bd0ff96d9569c246a19f427d87/holostts-compact.prk",
+  "modelBytes": 121849664,
+  "modelSha256": "8ca9bf4adb7b2202b65b328d937eab45b26f4ca899f4acb6ae21f49fc60d772f",
+  "text": "Приві́т, сві́те! Сього́дні чудо́вий де́нь.",
+  "options": { "language": "uk", "voice": "Speaker_0", "steps": 8, "speed": 1.0, "seed": 42 },
+  "alternateSeed": 43,
+  "sampleRate": 24000,
+  "samples": 62400,
+  "supportedModes": {
+    "simd128": ["float"],
+    "relaxed-simd": ["float", "w4a8-asym", "w4a8-sym"]
+  },
+  "simd128Sha256": {
+    "float": "b100f0d4077151c274e3881cdd416252cc85898794952fe74894d15d6631cf34"
+  },
+  "relaxedSimdTolerance": {
+    "float": {
+      "peakAbs": 0.001,
+      "relativeRms": 0.001,
+      "note": "Single-rounding f32x4.relaxed_madd FMA vs strict IEEE-754 SIMD128 mul+add (measured Ryzen 9 5950X / Node 22: peak 1.633e-5, relative RMS 1.113e-5, SNR 99.07 dB)."
+    },
+    "w4a8-asym": {
+      "peakAbs": 0.12,
+      "relativeRms": 0.08,
+      "note": "W4A8/W8A7 integer decoder activation quantization vs Float32 reference, with headroom for cross-CPU relaxed_dot lowering (measured Ryzen 9 5950X / Node 22: peak 0.05127, relative RMS 0.04023, SNR 27.91 dB; matches native AVX2 SNR 27.91 dB)."
+    },
+    "w4a8-sym": {
+      "peakAbs": 0.12,
+      "relativeRms": 0.08,
+      "note": "HolosTTS dispatches w4a8-sym to the same W4A8/W8A7 integer kernel as w4a8-asym; verified bit-exact with w4a8-asym on each run."
+    }
+  }
+}

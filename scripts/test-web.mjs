@@ -949,13 +949,27 @@ test("web/package.json lists valid SDK files and exports", () => {
     const pkgUrl = new URL("../web/package.json", import.meta.url);
     const pkg = JSON.parse(readFileSync(pkgUrl, "utf8"));
     assert.equal(pkg.name, "@314rock/p-run");
+    assert.equal(pkg.license, "Apache-2.0");
+    assert.equal(pkg.publishConfig?.access, "public");
     assert.equal(pkg.type, "module");
     assert.equal(pkg.sideEffects, false);
     assert.equal(pkg.exports["."].import, "./p-run.mjs");
     assert.equal(pkg.exports["."].types, "./p-run.d.mts");
+    assert.equal(pkg.exports["./wasm-worker"], "./wasm-worker.mjs");
+    assert.ok(pkg.files.includes("LICENSE"), "npm package must include Apache-2.0 LICENSE");
+    assert.equal(typeof pkg.scripts?.prepack, "string", "npm package must guard required artifacts in prepack");
     for (const file of pkg.files) {
         if (file.endsWith(".wasm")) continue;
         assert.ok(existsSync(new URL(`../web/${file}`, import.meta.url)), `missing packaged file: web/${file}`);
+    }
+    for (const [subpath, target] of Object.entries(pkg.exports)) {
+        if (subpath.includes("*")) continue;
+        const targets = typeof target === "string" ? [target] : Object.values(target);
+        for (const rel of targets) {
+            const clean = rel.replace(/^\.\//, "");
+            assert.ok(pkg.files.includes(clean), `export ${subpath} -> ${rel} must be listed in files`);
+            assert.ok(existsSync(new URL(`../web/${clean}`, import.meta.url)), `missing exported file: web/${clean}`);
+        }
     }
 });
 

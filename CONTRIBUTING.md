@@ -29,7 +29,7 @@ node --test scripts/test-wasm-kernels.mjs
 node --test scripts/test-wasm-pcm.mjs
 ```
 
-The PCM test uses `web/assets/supertonic-3-compact.prk` or `PRUN_PCM_MODEL`. The fixture pins the golden SIMD128 Float32 PCM by SHA-256 across Float, W4A8 Asym, and W4A8 Sym on one, two, and four active threads. Relaxed SIMD is compared to the verified SIMD128 PCM using per-mode peak absolute error and relative RMS limits. A same-length corrupted sample is checked to ensure both assertions reject it. Review intentional PCM changes before updating the fixture. [PCM fixture and limits](scripts/fixtures/wasm-pcm.json)
+The PCM test uses `web/assets/supertonic-3-compact.prk` (or `PRUN_PCM_MODEL`) and `web/assets/holostts-compact.prk` (or `PRUN_HOLOS_PCM_MODEL`). For Supertonic 3, the fixture pins the golden SIMD128 Float32 PCM by SHA-256 across Float, W4A8 Asym, and W4A8 Sym on one, two, and four active threads, while Relaxed SIMD is checked against per-mode peak absolute error and relative RMS tolerances. For HolosTTS Compact, the fixture pins the golden SIMD128 Float32 PCM by SHA-256 across one, two, and four threads (with repeat-call determinism and seed sensitivity checks), while Relaxed SIMD checks Float and W4A8/W8A7 integer backends against documented tolerances plus bit-exact 1/2/4-thread invariance. Same-length corrupted samples verify that both hash and tolerance gates reject corruption. Review intentional PCM changes before updating either fixture. [Supertonic 3 PCM fixture](scripts/fixtures/wasm-pcm.json) · [HolosTTS PCM fixture](scripts/fixtures/wasm-pcm-holos.json)
 
 GitHub CI also checks scalar WASM, ARM64 C API, and all three Cargo feature variants. [CI](.github/workflows/ci.yml) · [Pages checks](.github/workflows/pages.yml)
 

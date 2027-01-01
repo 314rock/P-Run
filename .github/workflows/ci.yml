@@ -59,3 +59,8 @@ jobs:
       - uses: ./.github/actions/test-wasm-pcm
 
       - uses: ./.github/actions/test-text-models
+
+      - name: Verify Cargo crate and npm package packaging readiness
+        run: |
+          cargo package --locked --offline
+          (cd web && npm pack --dry-run)

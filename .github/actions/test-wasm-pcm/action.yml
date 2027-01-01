@@ -1,17 +1,31 @@
-name: Test WASM PCM against the pinned Compact fixture
-description: Check exact SIMD128 output and Relaxed SIMD tolerances with one, two, and four threads.
+name: Test WASM PCM against pinned Supertonic 3 and HolosTTS Compact fixtures
+description: Check exact SIMD128 output, Relaxed SIMD tolerances, determinism, and 1/2/4-thread parity for Supertonic 3 and HolosTTS Compact.
 runs:
   using: composite
   steps:
     - shell: bash
       run: |
-        fixture=scripts/fixtures/wasm-pcm.json
-        expected=$(node -p 'require("./" + process.argv[1]).modelSha256' "$fixture")
-        if [[ -f "web/assets/supertonic-3-compact.prk" ]] && printf '%s  %s\n' "$expected" "web/assets/supertonic-3-compact.prk" | sha256sum --check --status; then
-          model=web/assets/supertonic-3-compact.prk
-        else
-          model="$RUNNER_TEMP/p-run-pcm-compact.prk"
+        set -euo pipefail
+
+        resolve_fixture() {
+          local fixture="$1"
+          local local_path="$2"
+          local tmp_path="$3"
+          local expected url
+          expected=$(node -p 'require("./" + process.argv[1]).modelSha256' "$fixture")
+          if [[ -f "$local_path" ]] && printf '%s  %s\n' "$expected" "$local_path" | sha256sum --check --status; then
+            printf '%s\n' "$local_path"
+            return 0
+          fi
           url=$(node -p 'require("./" + process.argv[1]).modelUrl' "$fixture")
-          curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$model" "$url"
-        fi
-        PRUN_PCM_MODEL="$model" node --test scripts/test-wasm-pcm.mjs
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors --output "$tmp_path" "$url"
+          printf '%s  %s\n' "$expected" "$tmp_path" | sha256sum --check --status
+          printf '%s\n' "$tmp_path"
+        }
+
+        supertonic_model=$(resolve_fixture scripts/fixtures/wasm-pcm.json web/assets/supertonic-3-compact.prk "$RUNNER_TEMP/p-run-pcm-compact.prk")
+        holos_model=$(resolve_fixture scripts/fixtures/wasm-pcm-holos.json web/assets/holostts-compact.prk "$RUNNER_TEMP/p-run-pcm-holos-compact.prk")
+
+        PRUN_PCM_MODEL="$supertonic_model" \
+        PRUN_HOLOS_PCM_MODEL="$holos_model" \
+          node --test scripts/test-wasm-pcm.mjs
